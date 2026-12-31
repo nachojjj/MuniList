@@ -48,15 +48,15 @@ function makeStore(sb,uid){
  const paint=()=>{view={...base};queue.forEach(o=>apply(view,o));store(BK,base);note();subs.forEach(f=>f())};
  const persist=()=>{if(!store(QK,queue))msg('El equipo no deja guardar sin conexión.')};
  // fila de la nube -> clave y contenido
- const FROM={ml_docs:r=>[r.col+'/'+r.id,{d:r.data,v:r.v}],ml_despensa:r=>['despensa/'+r.id,{d:{n:r.n,c:r.c,cant:r.cant,o:r.o},v:r.v,ops:r.ops}],ml_despensa_cats:r=>['dcat/'+r.n,{d:{n:r.n,o:r.o},v:1}]};
+ const FROM={ml_docs:r=>[r.col+'/'+r.id,{d:r.data,v:r.v}],ml_despensa:r=>['despensa/'+r.id,{d:{n:r.n,c:r.c,cant:r.cant,o:r.o},v:r.v,ops:r.ops}],ml_despensa_cats:r=>['dcat/'+r.n,{d:{n:r.n,o:r.o},v:1}],ml_inv_plantillas:r=>['iplant/'+r.id,{d:{n:r.n,o:r.o,items:r.items},v:r.v}]};
  function take(table,row){const[k,x]=FROM[table](row);if(base[k]?.v>x.v)return;base[k]=x;touched?.add(k)}
  const drop=k=>{delete base[k];touched?.add(k)};
  async function send(op){
   const i=op.key.indexOf('/'),col=op.key.slice(0,i),id=op.key.slice(i+1),shared=col==='despensa';
-  const T=shared?'ml_despensa':col==='dcat'?'ml_despensa_cats':'ml_docs';let r;
+  const T={despensa:'ml_despensa',dcat:'ml_despensa_cats',iplant:'ml_inv_plantillas'}[col]||'ml_docs';let r;
   if(op.t==='merge')r=shared?await sb.from(T).update(op.data).eq('id',id).select():await sb.rpc('ml_merge',{p_col:col,p_id:id,p_patch:op.data});
   else if(op.t==='sum')r=await sb.rpc('ml_sumar',{p_id:id,p_d:op.n,p_op:op.op});
-  else if(op.t==='set')r=await sb.from(T).upsert({user_id:uid,col,id,data:op.data}).select();
+  else if(op.t==='set')r=await sb.from(T).upsert(T==='ml_docs'?{user_id:uid,col,id,data:op.data}:{id,...op.data}).select();
   else if(op.t==='add')r=await sb.from(T).upsert(shared?{id,...op.data}:op.data,{ignoreDuplicates:true}).select();
   else if(op.t==='cat')r=await sb.rpc('ml_cambiar_categoria',{p_a:op.a,p_b:op.b||null});
   else{let q=sb.from(T).delete();q=T==='ml_docs'?q.eq('user_id',uid).eq('col',col).eq('id',id):q.eq('id',id);r=await q}
@@ -91,7 +91,7 @@ function makeStore(sb,uid){
  for(const t of Object.keys(FROM))ch.on('postgres_changes',{event:'*',schema:'public',table:t},p=>{
   if(t==='ml_docs'&&(p.eventType==='DELETE'?p.old:p.new)?.user_id!==uid)return; // lo personal de la otra persona
   if(p.eventType==='DELETE'){const o=p.old||{};
-   drop(t==='ml_docs'?o.col+'/'+o.id:t==='ml_despensa'?'despensa/'+o.id:'dcat/'+o.n)}
+   drop(t==='ml_docs'?o.col+'/'+o.id:t==='ml_despensa_cats'?'dcat/'+o.n:(t==='ml_despensa'?'despensa/':'iplant/')+o.id)}
   else take(t,p.new);
   paint()});
  ch.subscribe(s=>{if(s==='SUBSCRIBED'&&synced)refresh()});

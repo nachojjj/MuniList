@@ -3,21 +3,9 @@ let db=null, view='lista', by='c', zeroTop=new Set();
 const pref=(k,v)=>{try{if(v===undefined)return JSON.parse(localStorage.getItem('munilist:'+k));localStorage.setItem('munilist:'+k,JSON.stringify(v))}catch(e){return null}};
 by=pref('ver')==='l'?'l':'c';
 const desk=matchMedia('(min-width:900px) and (hover:hover) and (pointer:fine)');
-const money=v=>'$'+Math.round(v).toLocaleString('es-AR');
-const num=s=>{s=String(s).replace(/[$\s]/g,'');if(s.includes(','))s=s.replace(/\./g,'').replace(',','.');else if(/^\d{1,3}(\.\d{3})+$/.test(s))s=s.replace(/\./g,'');return s===''?NaN:Number(s)};
 const norm=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ').trim();
-const group=t=>t.replace(/\B(?=(\d{3})+(?!\d))/g,'.');
-const fmt=v=>{const[a,b]=String(Math.round(v*100)/100).split('.');return'$'+group(a)+(b?','+b:'')};
 const cap=s=>s.charAt(0).toUpperCase()+s.slice(1);
 const nid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
-function mask(e){const x=e.target;
- let v=x.value;const at=x.selectionStart;
- if(e.data==='.'&&!v.includes(',')&&at>0)v=v.slice(0,at-1)+','+v.slice(at);
- const after=v.slice(at).replace(/[^\d,]/g,'').length;
- let[a,...b]=v.replace(/[^\d,]/g,'').split(',');a=a.replace(/^0+(?=\d)/,'');
- const out=a||b.length?'$'+group(a||'0')+(b.length?','+b.join('').slice(0,2):''):'';
- x.value=out;let pos=out.length,k=after;while(k>0&&pos>0){pos--;if(/[\d,]/.test(out[pos]))k--}
- x.setSelectionRange(pos,pos)}
 function el(t,props,...kids){const e=Object.assign(document.createElement(t),props);e.append(...kids);return e}
 // redibuja sin perder el foco del teclado (data-f identifica cada control)
 function swap(box,nodes){const f=box.contains(document.activeElement)&&document.activeElement.dataset.f;box.replaceChildren(...nodes);if(f)[...box.querySelectorAll('[data-f]')].find(n=>n.dataset.f===f)?.focus()}
@@ -27,7 +15,7 @@ function sure(b,text,fn){let t;const base=b.textContent,off=()=>{clearTimeout(t)
  b.onclick=e=>{if(!b.dataset.sure){b.dataset.sure=1;b.textContent=text;t=setTimeout(off,4000);return}off();fn(e)};b.reset=off;return b}
 
 // ---------- datos ----------
-const items=()=>db?db.all('item'):[], stock=()=>db?db.all('despensa'):[], tpls=()=>db?db.all('plantilla'):[];
+const items=()=>db?db.all('item'):[], stock=()=>db?db.all('despensa'):[], tpls=()=>db?db.all('plantilla'):[], itpls=()=>db?db.all('iplant'):[];
 const conf=()=>db?.get('config/main')||{cats:['Comida','Limpieza'],lugares:['Carrefour','Pigmento','Pimpollo','Carnicería','Fiambrería']};
 const memo=()=>db?.get('config/memo')||{};
 const uniq=(list,extra,sin)=>[...new Set([...list,...extra])].filter(x=>x&&x!==sin);
@@ -35,13 +23,13 @@ const cats=()=>uniq(conf().cats||[],items().map(([,i])=>i.c),SINC), places=()=>u
 const dcats=()=>db?uniq(db.all('dcat').map(([,c])=>c.n),stock().map(([,i])=>i.c),SINC):[];
 const same=(list,name)=>list.find(x=>norm(x)===norm(name))||name; // "comida" usa la "Comida" que ya existe
 const merge=(key,data)=>({t:'merge',key,data}), del=key=>({t:'del',key});
-const newItem=(i,x=0)=>({t:'set',key:'item/'+nid()+x,data:{n:i.n,p:i.p??null,c:i.c||SINC,l:i.l||SINL,st:0,o:Date.now()+x}});
-// lo que ya se compró: categoría, lugar y precio de la última vez. "ask": hubo más de una categoría habitual
+const newItem=(i,x=0)=>({t:'set',key:'item/'+nid()+x,data:{n:i.n,c:i.c||SINC,l:i.l||SINL,st:0,o:Date.now()+x}});
+// lo que ya se compró: categoría y lugar de la última vez. "ask": hubo más de una categoría habitual
 const ranked=o=>Object.entries(o||{}).sort((a,b)=>b[1]-a[1]);
 const known=name=>{const m=memo()[norm(name)];if(!m)return null;const c=ranked(m.c);return{...m,cat:c[0]?.[0]||'',place:m.last||'',ask:c.length>1&&c[1][1]>=2}};
 function learn(list){const old=memo(),out={};
  for(const i of list){const k=norm(i.n),m=out[k]||old[k]||{x:0,c:{}};
-  out[k]={n:i.n,x:m.x+1,c:i.c!==SINC?{...m.c,[i.c]:(m.c?.[i.c]||0)+1}:m.c||{},last:i.l!==SINL?i.l:m.last||'',p:i.p??m.p??null}}
+  out[k]={n:i.n,x:m.x+1,c:i.c!==SINC?{...m.c,[i.c]:(m.c?.[i.c]||0)+1}:m.c||{},last:i.l!==SINL?i.l:m.last||''}}
  return merge('config/memo',out)}
 
 // ---------- dibujo ----------
@@ -67,28 +55,26 @@ function itemRow(id,i){
  b.onpointerup=b.onpointercancel=b.onpointerleave=stop;
  b.oncontextmenu=e=>e.preventDefault();
  b.onclick=()=>{if(held){held=false;return}setSt(id,st===1?0:1)};
- return el('li',{className:'it st'+st},b,el('b',{className:'p',textContent:i.p?money(i.p):''}),
+ return el('li',{className:'it st'+st},b,
   F(el('button',{type:'button',className:'no',textContent:st===2?'Quitar marca':'No estaba',onclick:()=>setSt(id,st===2?0:2)}),'n'+id),
   F(el('button',{type:'button',className:'ed',textContent:'✎',ariaLabel:'Editar '+i.n,onclick:()=>openItem('l',id)}),'e'+id))}
 function grouped(list,key,order,sin){const g=new Map([...order,sin].map(k=>[k,[]]));list.forEach(e=>{const k=e[1][key]||sin;(g.get(k)||g.set(k,[]).get(k)).push(e)});return[...g].filter(x=>x[1].length)}
 function drawList(){
- const l=items(),sum=f=>l.filter(f).reduce((t,[,i])=>t+(i.p||0),0),n=s=>l.filter(([,i])=>(i.st||0)===s).length;
- const done=n(1),miss=n(2),left=l.length-done;
- $('total').textContent=money(sum(()=>true));
+ const l=items(),n=s=>l.filter(([,i])=>(i.st||0)===s).length,done=n(1),miss=n(2),left=l.length-done;
+ $('total').textContent=!l.length?'–':left?left+(left===1?' producto':' productos'):'¡Listo!';
  $('bar').hidden=!l.length;
- swap($('bar'),[[done,'var(--lime)'],[miss,'#ffe84a']].filter(x=>x[0]).map(([v,c])=>{const i=el('i');i.style.cssText='flex:none;width:'+v/l.length*100+'%;background-color:'+c;return i}));
- const noP=l.filter(([,i])=>!i.p).length;
- $('left').textContent=!l.length?'Todavía no hay productos.':(left?'Faltan '+left+' de '+l.length:'Compraste todo')+(done?' · tachado '+money(sum(([,i])=>i.st===1)):'')+(miss?' · no estaban '+miss:'')+(noP?' · '+noP+' sin precio':'');
+ swap($('bar'),[[done,'var(--c6)'],[miss,'var(--c5)']].filter(x=>x[0]).map(([v,c])=>{const i=el('i');i.style.cssText='flex:none;width:'+v/l.length*100+'%;background-color:'+c;return i}));
+ $('left').textContent=!l.length?'Todavía no hay productos.':'Tachaste '+done+' de '+l.length+(miss?' · no estaban '+miss:'');
  swap($('tabs'),[['c','Por categoría'],['l','Por lugar']].map(([k,t])=>F(el('button',{type:'button',textContent:t,className:by===k?'on':'',ariaPressed:String(by===k),onclick:()=>{by=k;pref('ver',k);drawList()}}),'t'+k)));
  const g=grouped(l,by,by==='c'?cats():places(),by==='c'?SINC:SINL);
  swap($('groups'),g.length?g.map(([k,r])=>{const f=r.filter(([,i])=>i.st!==1).length;return panel('l'+by+k,k,f?'faltan '+f+' de '+r.length:'listo',r.map(([id,i])=>itemRow(id,i)))})
   :[el('div',{className:'card'},el('p',{className:'mut empty',textContent:desk.matches?'Tu lista está vacía. Escribí los productos a la izquierda o cargá una plantilla.':'Tu lista está vacía. Tocá "Agregar" o cargá una plantilla.'}),
-   F(el('button',{type:'button',className:'on',textContent:'Ver mis plantillas',onclick:()=>go('plantillas')}),'vt'))]);
+   F(el('button',{type:'button',className:'on',textContent:'Ver mis plantillas',onclick:()=>openTpls('l')}),'vt'))]);
  $('finish').hidden=!l.length;
  for(const[id,list,sin]of[['bc',cats(),SINC],['bl',places(),SINL]]){const v=$(id).value,o=['',...list,sin];if($(id).options.length!==o.length||o.some((x,k)=>$(id).options[k].value!==x)){$(id).replaceChildren(...o.map(x=>new Option(x||'Automático',x)));if(o.includes(v))$(id).value=v}}}
 const add=(id,n)=>db.write({t:'sum',key:'despensa/'+id,n,op:nid()});
 function stockRow(id,i){
- const z=i.cant===0,w=el('span',{className:'warn'});w.innerHTML=pix(WARN,RED);
+ const z=i.cant===0,w=el('span',{className:'warn'});w.innerHTML=pix(WARN,ALERT);
  const minus=F(el('button',{type:'button',textContent:'−',ariaLabel:'Quitar uno: '+i.n,disabled:z,onclick:()=>add(id,-1)}),'m'+id);
  return el('li',{className:'st'+(z?' zero':i.cant===1?' one':'')},w,
   F(el('button',{type:'button',className:'nm',ariaLabel:'Editar '+i.n,onclick:()=>openItem('d',id)},el('span',{textContent:i.n}),...(z||i.cant===1?[el('small',{textContent:z?'SE ACABÓ':'Queda 1'})]:[])),'d'+id),
@@ -98,26 +84,18 @@ const lift=()=>zeroTop=new Set(stock().filter(([,i])=>!i.cant).map(([id])=>id));
 function drawStock(){
  const s=stock(),z=s.filter(([,i])=>!i.cant);
  $('zeros').textContent=z.length?z.length+(z.length===1?' producto':' productos'):s.length?'Nada':'–';
- $('zlist').textContent=z.length?z.map(([,i])=>i.n).join(', '):s.length?'Hay de todo: '+s.length+' productos en la despensa.':'Todavía no hay productos.';
+ $('zlist').textContent=z.length?z.map(([,i])=>i.n).join(', '):s.length?'Hay de todo: '+s.length+' productos en el inventario.':'Todavía no hay productos.';
  $('dhero').classList.toggle('bad0',z.length>0);
  const sorted=[...s].sort((a,b)=>zeroTop.has(b[0])-zeroTop.has(a[0])||a[1].n.localeCompare(b[1].n,'es'));
  const g=grouped(sorted,'c',dcats(),SINC);
  swap($('dgroups'),g.length?g.map(([k,r])=>{const n=r.filter(([,i])=>!i.cant).length;return panel('d'+k,k,r.length+(r.length===1?' producto':' productos')+(n?' · '+n+' en 0':''),r.map(([id,i])=>stockRow(id,i)))})
-  :[el('div',{className:'card'},el('p',{className:'mut empty',textContent:'La despensa está vacía. Agregá los productos que siempre tenés en casa y cuántos hay.'}),F(el('button',{type:'button',className:'on',textContent:'Agregar el primero',onclick:()=>openItem('d')}),'vd'))])}
-let tplSig='';
-function drawTpls(){
- const sig=JSON.stringify(tpls());if(sig===tplSig)return;tplSig=sig;
- swap($('tlist'),tpls().length?tpls().map(([id,t])=>{const s=t.items.reduce((a,i)=>a+(i.p||0),0);
-  return el('li',{className:'tpl'},el('div',{className:'nm'},el('strong',{textContent:t.n}),el('small',{textContent:t.items.length+' productos'+(s?' · '+money(s):'')+' · '+t.items.map(i=>i.n).join(', ')})),
-   F(el('button',{type:'button',className:'on',textContent:'Cargar',ariaLabel:'Cargar '+t.n,onclick:()=>askLoad(t)}),'c'+id),
-   F(sure(el('button',{type:'button',className:'danger',textContent:'Borrar'}),'¿Seguro?',()=>db.write(del('plantilla/'+id))),'b'+id))})
-  :[el('li',{className:'mut',textContent:'No tenés plantillas guardadas.'})])}
+  :[el('div',{className:'card'},el('p',{className:'mut empty',textContent:'El inventario está vacío. Agregá los productos que siempre tenés en casa y cuántos hay.'}),F(el('button',{type:'button',className:'on',textContent:'Agregar el primero',onclick:()=>openItem('d')}),'vd'))])}
 let queued=false;
 function render(){
  // si hay un dedo apoyado se espera: redibujar cortaría el "mantener apretado"
  if(holding){if(!queued){queued=true;setTimeout(()=>{queued=false;render()},120)}return}
  drawList();drawStock();drawTpls()}
-let infoT;const info=t=>{const p=$('info');p.textContent=t;p.hidden=false;clearTimeout(infoT);infoT=setTimeout(()=>p.hidden=true,6000)};
+let infoT;const info=t=>{const P=document.querySelectorAll('.info');P.forEach(p=>{p.textContent=t;p.hidden=false});clearTimeout(infoT);infoT=setTimeout(()=>P.forEach(p=>p.hidden=true),6000)};
 
 // ---------- agregar y editar ----------
 let ed={}, sugs=[], sel=0;
@@ -135,19 +113,19 @@ function openItem(kind,id){
  if(!db?.ready){$('msg').textContent='Todavía no se cargaron los datos.';return}
  const i=id?db.get((kind==='l'?'item/':'despensa/')+id):null;if(id&&!i)return;
  const list=kind==='l';ed={kind,id,c:i&&i.c!==SINC?i.c:'',l:i&&i.l!==SINL?i.l||'':'',st:i?.st||0,cant:i?.cant};
- $('ith').textContent=id?'Editar producto':list?'Agregar a mi lista':'Agregar a la despensa';
- $('n').value=i?.n||'';$('p').value=i?.p?fmt(i.p):'';$('q').value=i?i.cant:1;
- $('p').hidden=$('lw').hidden=!list;$('qw').hidden=list;$('sw').hidden=!list||!id;
+ $('ith').textContent=id?'Editar producto':list?'Agregar a mi lista':'Agregar al inventario';
+ $('n').value=i?.n||'';$('q').value=i?i.cant:1;
+ $('lw').hidden=!list;$('qw').hidden=list;$('sw').hidden=!list||!id;
  $('cnew').hidden=$('lnew').hidden=true;$('cnew').value=$('lnew').value='';$('sug').hidden=true;$('err').textContent=$('added').textContent='';
  $('isave').textContent=id?'Guardar':'Añadir';$('icancel').textContent=id?'Cancelar':'Listo';$('idel').hidden=!id;$('idel').reset();
  chips();$('itd').showModal();if(!id)$('n').focus();else $('isave').focus()}
 function suggest(){const q=norm($('n').value);
  sugs=q&&ed.kind==='l'&&!ed.id?Object.entries(memo()).filter(([k,m])=>m.x>=3&&k.includes(q)&&k!==q).sort((a,b)=>b[0].startsWith(q)-a[0].startsWith(q)||b[1].x-a[1].x).slice(0,5).map(e=>e[1]):[];
  $('sug').hidden=!sugs.length;
- $('sug').replaceChildren(...sugs.map((m,x)=>el('button',{type:'button',className:x===sel?'sel':'',onpointerdown:e=>{e.preventDefault();pick(m)}},el('span',{textContent:m.n}),el('small',{textContent:m.p?money(m.p):''}))))}
+ $('sug').replaceChildren(...sugs.map((m,x)=>el('button',{type:'button',className:x===sel?'sel':'',onpointerdown:e=>{e.preventDefault();pick(m)}},el('span',{textContent:m.n}))))}
 function recall(){if(ed.kind!=='l'||ed.id)return;const k=known($('n').value);
  if(!k)return; if(!ed.touched)ed.c=k.ask?'':k.cat;if(!ed.touchedL)ed.l=k.place}
-function pick(m){$('n').value=m.n;sugs=[];$('sug').hidden=true;recall();chips();$('p').focus()}
+function pick(m){$('n').value=m.n;sugs=[];$('sug').hidden=true;recall();chips();$('n').focus()}
 $('n').oninput=()=>{sel=0;recall();suggest();chips()};
 $('n').onkeydown=e=>{if($('sug').hidden)return;
  if(e.key==='ArrowDown'){sel=(sel+1)%sugs.length;suggest();e.preventDefault()}
@@ -155,7 +133,6 @@ $('n').onkeydown=e=>{if($('sug').hidden)return;
  else if(e.key==='Tab'){pick(sugs[sel]);e.preventDefault()}
  else if(e.key==='Escape'){$('sug').hidden=true;e.preventDefault()}};
 $('n').onblur=()=>setTimeout(()=>{if(document.activeElement!==$('n'))$('sug').hidden=true},180);
-$('p').addEventListener('input',mask);
 $('q').oninput=()=>$('q').value=$('q').value.replace(/\D/g,'');
 $('itf').onsubmit=e=>{e.preventDefault();$('err').textContent='';
  const n=cap($('n').value.trim().replace(/\s+/g,' ')),list=ed.kind==='l',ops=[];
@@ -169,12 +146,12 @@ $('itf').onsubmit=e=>{e.preventDefault();$('err').textContent='';
   if(nc){c=same(cats(),nc);if(!cf.cats.includes(c)&&c!==SINC)up.cats=[...cf.cats,c]}
   if(nl){l=same(places(),nl);if(!cf.lugares.includes(l)&&l!==SINL)up.lugares=[...cf.lugares,l]}
   if(Object.keys(up).length)ops.push(merge('config/main',up));
-  const p=num($('p').value),it={n,p:p>0?p:null,c,l};
+  const it={n,c,l};
   if(ed.id)ops.push(merge('item/'+ed.id,{...it,st:ed.st}));
   else ops.push(newItem(it),learn([it]))
  }else{
   const dup=stock().find(([id,i])=>id!==ed.id&&norm(i.n)===norm(n));
-  if(dup){$('err').textContent='"'+dup[1].n+'" ya está en la despensa. Hay '+dup[1].cant+'.';return}
+  if(dup){$('err').textContent='"'+dup[1].n+'" ya está en el inventario. Hay '+dup[1].cant+'.';return}
   if(nc){c=same(dcats(),nc);if(!db.get('dcat/'+c)&&c!==SINC)ops.push({t:'add',key:'dcat/'+c,data:{n:c,o:Date.now()}})}
   const q=Math.min(9999,parseInt($('q').value)||0);
   if(ed.id){ops.push(merge('despensa/'+ed.id,{n,c}));if(q!==ed.cant)ops.push({t:'sum',key:'despensa/'+ed.id,n:q-ed.cant,op:nid()})}
@@ -183,14 +160,13 @@ $('itf').onsubmit=e=>{e.preventDefault();$('err').textContent='';
  db.write(...ops);
  if(ed.id){$('itd').close();return}
  // queda abierta para cargar el siguiente, con la misma categoría y lugar
- $('added').textContent='✓ Agregado: '+n;$('n').value=$('p').value='';$('q').value=1;$('cnew').hidden=$('lnew').hidden=true;$('cnew').value=$('lnew').value='';
+ $('added').textContent='✓ Agregado: '+n;$('n').value='';$('q').value=1;$('cnew').hidden=$('lnew').hidden=true;$('cnew').value=$('lnew').value='';
  ed.c=c===SINC?'':c;ed.l=l===SINL?'':l;ed.touched=ed.touchedL=0;chips();$('n').focus()};
 $('icancel').onclick=()=>$('itd').close();
 sure($('idel'),'Tocá de nuevo para borrar',()=>{db.write(del((ed.kind==='l'?'item/':'despensa/')+ed.id));$('itd').close()});
 
 // ---------- cargar varios (PC) ----------
-const lines=()=>$('bt').value.split('\n').map(s=>s.trim().replace(/^[-*•]\s*/,'').replace(/\s+/g,' ')).filter(Boolean).map(s=>{
- const m=/^(.*?)\s*\$\s*([\d.,]+)$/.exec(s),p=m&&m[1]?num(m[2]):NaN;return{n:cap((p>0?m[1]:s).slice(0,80)),p:p>0?p:null}});
+const lines=()=>$('bt').value.split('\n').map(s=>s.trim().replace(/^[-*•]\s*/,'').replace(/\s+/g,' ')).filter(Boolean).map(s=>({n:cap(s.slice(0,80))}));
 $('bt').oninput=()=>{const n=lines().length;$('bgo').disabled=!n;$('bgo').textContent=n?'Agregar '+n+(n===1?' producto':' productos'):'Agregar productos';$('ok').textContent=''};
 $('bt').onkeydown=e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();$('bulk').requestSubmit()}};
 function addMany(list){const have=new Set(items().filter(([,i])=>i.st!==1).map(([,i])=>norm(i.n))),out=[];let rep=0;
@@ -203,26 +179,43 @@ $('bulk').onsubmit=e=>{e.preventDefault();if(!db?.ready)return;
 
 // ---------- terminar compra ----------
 $('finish').onclick=()=>{const l=items(),d=l.filter(([,i])=>i.st===1),r=l.length-d.length,m=l.filter(([,i])=>i.st===2).length;
- $('ftxt').textContent=(d.length?'Tachaste '+d.length+' por '+money(d.reduce((t,[,i])=>t+(i.p||0),0))+'. ':'No tachaste nada. ')+(r?'Quedan pendientes '+r+(m?', de los que '+m+' no estaban':'')+'.':'No queda nada pendiente.');
+ $('ftxt').textContent=(d.length?'Tachaste '+d.length+(d.length===1?' producto':' productos')+'. ':'No tachaste nada. ')+(r?'Quedan pendientes '+r+(m?', de los que '+m+' no estaban':'')+'.':'No queda nada pendiente.');
  $('fok').hidden=!d.length;$('fall').reset();$('fin').showModal()};
 $('fok').onclick=()=>{db.write(...items().filter(([,i])=>i.st===1).map(([id])=>del('item/'+id)));$('fin').close();scrollTo(0,0)};
 sure($('fall'),'Tocá de nuevo para vaciar',()=>{db.write(...items().map(([id])=>del('item/'+id)));$('fin').close();scrollTo(0,0)});
 $('fno').onclick=()=>$('fin').close();
 
-// ---------- plantillas ----------
-let loadT;
-function askLoad(t){loadT=t;if(!items().length)return loadTpl(false);$('lt').textContent='Cargar "'+t.n+'"';$('lrep').reset();$('ld').showModal()}
-function loadTpl(replace){const ops=replace?items().map(([id])=>del('item/'+id)):[];
- const{out,rep}=replace?{out:loadT.items,rep:0}:addMany(loadT.items);
- db.write(...ops,...out.map(newItem));$('ld').close();go('lista');info(said(out.length,rep))}
+// ---------- plantillas: las de la lista son de cada uno; las del inventario, de los dos ----------
+let tk='l', loadT, tplSig='';
+const TP={l:{all:tpls,key:'plantilla/',src:items,title:'Plantillas de mi lista',save:'Guardar mi lista como plantilla',empty:'Tu lista está vacía: no hay nada para guardar.',ph:'Ej.: Compra semanal',
+  q:'Tu lista ya tiene productos. ¿Qué hacemos con ellos?',keep:'Dejarlos y sumar la plantilla',row:i=>({n:i.n,c:i.c,l:i.l})},
+ d:{all:itpls,key:'iplant/',src:stock,title:'Plantillas del inventario',save:'Guardar el inventario como plantilla',empty:'El inventario está vacío: no hay nada para guardar.',ph:'Ej.: Lo básico de casa',
+  q:'El inventario ya tiene productos. Lo que hagas cambia también para la otra persona.',keep:'Dejarlos y sumar los que falten',row:i=>({n:i.n,c:i.c,cant:i.cant})}};
+function openTpls(k){if(!db?.ready)return;tk=k;const t=TP[k];$('tph').textContent=t.title;$('tpl').textContent=t.save;$('tn').placeholder=t.ph;$('tn').value='';$('tn').oninput();tplSig='';drawTpls();$('tpd').showModal();$('tpclose').focus()}
+function drawTpls(){
+ const list=TP[tk].all(),sig=tk+JSON.stringify(list);if(sig===tplSig)return;tplSig=sig;
+ swap($('tlist'),list.length?list.map(([id,t])=>el('li',{className:'tpl'},el('div',{className:'nm'},el('strong',{textContent:t.n}),el('small',{textContent:t.items.length+(t.items.length===1?' producto':' productos')+': '+t.items.map(i=>i.n+(tk==='d'?' '+i.cant:'')).join(', ')})),
+   F(el('button',{type:'button',className:'on',textContent:'Cargar',ariaLabel:'Cargar '+t.n,onclick:()=>askLoad(t)}),'c'+id),
+   F(sure(el('button',{type:'button',className:'danger',textContent:'Borrar'}),'¿Seguro?',()=>db.write(del(TP[tk].key+id))),'b'+id)))
+  :[el('li',{className:'mut',textContent:'Todavía no hay plantillas guardadas.'})])}
+function askLoad(t){loadT=t;$('tpd').close();const T=TP[tk];if(!T.src().length)return loadTpl(false);
+ $('lt').textContent='Cargar "'+t.n+'"';$('lq').textContent=T.q;$('lsum').textContent=T.keep;$('lrep').reset();$('ld').showModal()}
+function loadTpl(replace){let out=loadT.items,rep=0;const list=tk==='l',ops=replace?TP[tk].src().map(([id])=>del((list?'item/':'despensa/')+id)):[];
+ if(!replace){if(list)({out,rep}=addMany(out));else{const have=new Set(stock().map(([,i])=>norm(i.n)));out=out.filter(i=>!have.has(norm(i.n)));rep=loadT.items.length-out.length}}
+ if(list)ops.push(...out.map(newItem));
+ else{const cs=db.all('dcat').map(([,c])=>c.n);
+  [...new Set(out.map(i=>i.c))].filter(c=>c&&c!==SINC&&!cs.includes(c)).forEach((c,x)=>ops.push({t:'add',key:'dcat/'+c,data:{n:c,o:Date.now()+x}}));
+  ops.push(...out.map((i,x)=>({t:'add',key:'despensa/'+nid()+x,data:{n:i.n,c:i.c||SINC,cant:i.cant||0,o:Date.now()+x}})))}
+ db.write(...ops);$('ld').close();if(!list){lift();drawStock()}info(said(out.length,rep))}
 $('lsum').onclick=()=>loadTpl(false);sure($('lrep'),'Tocá de nuevo para reemplazar',()=>loadTpl(true));$('lno').onclick=()=>$('ld').close();
+$('tpclose').onclick=()=>$('tpd').close();document.querySelectorAll('[data-tpl]').forEach(b=>b.onclick=()=>openTpls(b.dataset.tpl));
 $('tn').oninput=()=>{delete $('tgo').dataset.sure;$('tgo').textContent='Guardar plantilla';$('tmsg').textContent=''};
-$('tsave').onsubmit=e=>{e.preventDefault();const n=$('tn').value.trim(),l=items();
- if(!n){$('tmsg').textContent='Falta el nombre.';return}if(!l.length){$('tmsg').textContent='Tu lista está vacía: no hay nada para guardar.';return}
- const old=tpls().find(([,t])=>norm(t.n)===norm(n));
+$('tsave').onsubmit=e=>{e.preventDefault();const T=TP[tk],n=$('tn').value.trim(),l=T.src();
+ if(!n){$('tmsg').textContent='Falta el nombre.';return}if(!l.length){$('tmsg').textContent=T.empty;return}
+ const old=T.all().find(([,t])=>norm(t.n)===norm(n));
  if(old&&!$('tgo').dataset.sure){$('tgo').dataset.sure=1;$('tgo').textContent='Reemplazar "'+old[1].n+'"';$('tmsg').textContent='Ya hay una plantilla con ese nombre.';return}
- db.write({t:'set',key:'plantilla/'+(old?old[0]:nid()),data:{n,o:old?.[1].o||Date.now(),items:l.map(([,i])=>({n:i.n,p:i.p??null,c:i.c,l:i.l}))}});
- $('tn').value='';$('tn').oninput();$('tmsg').textContent='Listo: guardaste "'+n+'" con '+l.length+' productos.'};
+ db.write({t:'set',key:T.key+(old?old[0]:nid()),data:{n,o:old?.[1].o||Date.now(),items:l.map(([,i])=>T.row(i))}});
+ $('tn').value='';$('tn').oninput();$('tmsg').textContent='Listo: guardaste "'+n+'" con '+l.length+(l.length===1?' producto.':' productos.')};
 
 // ---------- configuración ----------
 const say=t=>$('cmsg').textContent=t;
@@ -235,7 +228,7 @@ $('cadd').onclick=()=>{const k=KIND[$('ck').value],n=cap($('ca').value.trim());i
  db.write(k.cfg?merge('config/main',{[k.cfg]:[...conf()[k.cfg],n]}):{t:'add',key:'dcat/'+n,data:{n,o:Date.now()}});$('ca').value='';fillCfg();$('cs').value=n;say('Listo: agregaste "'+n+'".')};
 // b vacío = eliminar: los productos pasan a "Sin categoría" o "Sin lugar"
 function change(a,b){const k=KIND[$('ck').value];
- if(!k.cfg)db.write({t:'cat',key:'dcat/'+a,a,b});
+ if(!k.cfg)db.write({t:'cat',key:'dcat/'+a,a,b},...itpls().filter(([,t])=>t.items.some(i=>i.c===a)).map(([id,t])=>({t:'set',key:'iplant/'+id,data:{...t,items:t.items.map(i=>i.c===a?{...i,c:b||SINC}:i)}})));
  else{const to=b||k.sin,ops=[merge('config/main',{[k.cfg]:conf()[k.cfg].map(x=>x===a?b:x).filter(Boolean)})];
   items().forEach(([id,i])=>{if(i[k.f]===a)ops.push(merge('item/'+id,{[k.f]:to}))});
   tpls().forEach(([id,t])=>{if(t.items.some(i=>i[k.f]===a))ops.push(merge('plantilla/'+id,{items:t.items.map(i=>i[k.f]===a?{...i,[k.f]:to}:i)}))});
@@ -249,21 +242,23 @@ $('inew').onclick=async()=>{say('');const{data,error}=await db.sb.from('ml_invit
  if(error)return say('No se pudo crear el código. Revisá la conexión.');$('icode').textContent=data.codigo};
 $('out').onclick=async()=>{if(!db)return;if(navigator.onLine)await pushOff().catch(()=>{});db.signOut()};
 function download(name,type,text){const a=el('a',{href:URL.createObjectURL(new Blob([text],{type})),download:name});document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000)}
-$('exp').onclick=()=>{const q=s=>'"'+String(s??'').replace(/^[=+\-@]/,"'$&").replace(/"/g,'""')+'"',P=p=>p?String(p).replace('.',','):'',R=['Dónde;Producto;Categoría;Lugar;Precio;Estado;Cantidad'];
- items().forEach(([,i])=>R.push(['Mi lista',q(i.n),q(i.c),q(i.l),P(i.p),['pendiente','comprado','no estaba'][i.st||0],''].join(';')));
- stock().forEach(([,i])=>R.push(['Despensa',q(i.n),q(i.c),'','','',i.cant].join(';')));
- tpls().forEach(([,t])=>t.items.forEach(i=>R.push([q('Plantilla: '+t.n),q(i.n),q(i.c),q(i.l),P(i.p),'',''].join(';'))));
+$('exp').onclick=()=>{const q=s=>'"'+String(s??'').replace(/^[=+\-@]/,"'$&").replace(/"/g,'""')+'"',R=['Dónde;Producto;Categoría;Lugar;Estado;Cantidad'];
+ items().forEach(([,i])=>R.push(['Mi lista',q(i.n),q(i.c),q(i.l),['pendiente','comprado','no estaba'][i.st||0],''].join(';')));
+ stock().forEach(([,i])=>R.push(['Inventario',q(i.n),q(i.c),'','',i.cant].join(';')));
+ tpls().forEach(([,t])=>t.items.forEach(i=>R.push([q('Plantilla de lista: '+t.n),q(i.n),q(i.c),q(i.l),'',''].join(';'))));
+ itpls().forEach(([,t])=>t.items.forEach(i=>R.push([q('Plantilla de inventario: '+t.n),q(i.n),q(i.c),'','',i.cant].join(';'))));
  download('munilist.csv','text/csv;charset=utf-8','\ufeff'+R.join('\n'))};
-$('bak').onclick=()=>download('respaldo-munilist-'+new Date().toLocaleDateString('sv')+'.json','application/json',JSON.stringify({munilist:1,config:conf(),memo:memo(),lista:items().map(x=>x[1]),plantillas:tpls().map(x=>x[1]),despensa:stock().map(x=>x[1])}));
+$('bak').onclick=()=>download('respaldo-munilist-'+new Date().toLocaleDateString('sv')+'.json','application/json',JSON.stringify({munilist:1,config:conf(),memo:memo(),lista:items().map(x=>x[1]),plantillas:tpls().map(x=>x[1]),plantillasInventario:itpls().map(x=>x[1]),despensa:stock().map(x=>x[1])}));
 $('imp').onclick=()=>$('impf').click();
 $('impf').onchange=async()=>{const f=$('impf').files[0];$('impf').value='';if(!f||!db?.ready)return;
  try{const d=JSON.parse(await f.text());if(!d.munilist||!Array.isArray(d.lista)||!Array.isArray(d.config?.cats)||!Array.isArray(d.config?.lugares))throw 0;
-  const ok=l=>(l||[]).filter(i=>i&&typeof i.n==='string'&&i.n.trim()),clean=i=>({n:i.n.slice(0,80),p:+i.p>0?+i.p:null,c:String(i.c||SINC),l:String(i.l||SINL)});
-  const have=new Set(stock().map(([,i])=>norm(i.n))),ht=new Set(tpls().map(([,t])=>norm(t.n)));
+  const ok=l=>(l||[]).filter(i=>i&&typeof i.n==='string'&&i.n.trim()),clean=i=>({n:i.n.slice(0,80),c:String(i.c||SINC),l:String(i.l||SINL)});
+  const have=new Set(stock().map(([,i])=>norm(i.n))),ht=new Set(tpls().map(([,t])=>norm(t.n))),hi=new Set(itpls().map(([,t])=>norm(t.n))),cq=i=>Math.min(9999,Math.max(0,parseInt(i.cant)||0));
   db.write(...items().map(([id])=>del('item/'+id)),{t:'merge',key:'config/main',data:{cats:d.config.cats.map(String),lugares:d.config.lugares.map(String)}},...(d.memo&&typeof d.memo==='object'?[merge('config/memo',d.memo)]:[]),
    ...ok(d.lista).map((i,x)=>{const o=newItem(clean(i),x);o.data.st=[1,2].includes(i.st)?i.st:0;return o}),
    ...ok(d.plantillas).filter(t=>!ht.has(norm(t.n))&&Array.isArray(t.items)).map((t,x)=>({t:'set',key:'plantilla/'+nid()+x,data:{n:t.n,o:Date.now()+x,items:ok(t.items).map(clean)}})),
-   ...ok(d.despensa).filter(i=>!have.has(norm(i.n))).map((i,x)=>({t:'add',key:'despensa/'+nid()+x,data:{n:i.n.slice(0,80),c:String(i.c||SINC),cant:Math.min(9999,Math.max(0,parseInt(i.cant)||0)),o:Date.now()+x}})));
+   ...ok(d.plantillasInventario).filter(t=>!hi.has(norm(t.n))&&Array.isArray(t.items)).map((t,x)=>({t:'set',key:'iplant/'+nid()+x,data:{n:t.n.slice(0,40),o:Date.now()+x,items:ok(t.items).map(i=>({n:i.n.slice(0,80),c:String(i.c||SINC),cant:cq(i)}))}})),
+   ...ok(d.despensa).filter(i=>!have.has(norm(i.n))).map((i,x)=>({t:'add',key:'despensa/'+nid()+x,data:{n:i.n.slice(0,80),c:String(i.c||SINC),cant:cq(i),o:Date.now()+x}})));
   say('Listo: se importó el respaldo.')}catch(e){say('No se pudo importar: ese archivo no es un respaldo de MuniList.')}};
 
 // ---------- avisos al teléfono ----------
@@ -290,7 +285,7 @@ $('cpush').onclick=()=>toggle($('cpush'),async()=>{if($('cpush').dataset.on){awa
 $('ptest').onclick=async()=>{const{error}=await db.sb.from('ml_avisos').insert({para:db.uid,titulo:'MuniList: aviso de prueba',texto:'Los avisos funcionan en este equipo.'});say(error?'No se pudo mandar. Revisá la conexión.':'Enviado. Tiene que llegar en unos segundos.')};
 
 // ---------- navegación ----------
-const VIEWS={lista:'nl',despensa:'nd',plantillas:'nt'};
+const VIEWS={lista:'nl',despensa:'nd'};
 let skip=false;
 function go(to,back){
  if(to===view)return;
@@ -300,18 +295,17 @@ function go(to,back){
 for(const[v,b]of Object.entries(VIEWS))$(b).onclick=()=>go(v);
 // atrás del teléfono: primero cierra la ventana abierta, después vuelve a la lista
 addEventListener('popstate',()=>{if(skip){skip=false;return}const d=document.querySelector('dialog[open]');if(d){d.close();if(view!=='lista')history.pushState({v:view},'');return}go('lista',true)});
-$('plus').onclick=()=>{if(view==='despensa')return openItem('d');if(view!=='lista')go('lista');if(desk.matches){$('bt').focus();return}openItem('l')};
+$('plus').onclick=()=>{if(view==='despensa')return openItem('d');if(desk.matches){$('bt').focus();return}openItem('l')};
 document.querySelectorAll('dialog').forEach(d=>d.addEventListener('pointerdown',e=>{if(e.target!==d)return;const r=d.getBoundingClientRect();
  if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)d.close()}));
 addEventListener('keydown',e=>{if(e.ctrlKey||e.metaKey||e.altKey||document.querySelector('dialog[open]')||!$('gate').hidden||/INPUT|SELECT|TEXTAREA/.test(e.target.tagName))return;
  if(e.key==='n'||e.key==='N'){e.preventDefault();$('plus').click()}
- else if('123'.includes(e.key))go(Object.keys(VIEWS)[e.key-1])});
+ else if('12'.includes(e.key))go(Object.keys(VIEWS)[e.key-1])});
 desk.addEventListener('change',render);
 const MONO={
 nl:['##.#########','##.#########','............','##.#########','##.#########','............','##.#########','##.#########','............','##.#########','##.#########'],
 plus:['.....##.....','....####....','....####....','....####....','.##########.','############','############','.##########.','....####....','....####....','....####....','.....##.....'],
-nd:['.##########.','.##########.','............','.##########.','############','###......###','###......###','###......###','############','############','.##########.'],
-nt:['########....','#......##...','#.####.###..','#........#..','#.######.#.#','#........#.#','#.######.#.#','#........#.#','##########.#','...........#','..##########']};
+nd:['..##########..','.####.##.####.','#####.##.#####','..............','######..######','######..######','##############','##############','###....#######','###....#######','##############','##############']};
 for(const[id,m]of Object.entries(MONO)){let d='';m.forEach((r,y)=>[...r].forEach((c,x)=>{if(c==='#')d+='M'+x+' '+y+'h1v1h-1z'}));
  $(id).querySelector('span').innerHTML='<svg class="pi" viewBox="0 0 '+m[0].length+' '+m.length+'" shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" d="'+d+'"/></svg>'}
 // Agregar queda marcado mientras su ventana está abierta

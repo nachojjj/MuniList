@@ -5,12 +5,13 @@
  "start_url": "./",
  "scope": "./",
  "display": "fullscreen",
- "background_color": "#000699",
- "theme_color": "#000699",
+ "background_color": "#0d2b45",
+ "theme_color": "#0d2b45",
  "lang": "es",
  "icons": [
-  {"src": "icono-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
-  {"src": "icono-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
-  {"src": "icono-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  {"src": "logo-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+  {"src": "logo-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+  {"src": "icono-android-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable"},
+  {"src": "icono-android-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
  ]
 }

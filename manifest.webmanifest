@@ -4,9 +4,9 @@
  "id": "./",
  "start_url": "./",
  "scope": "./",
- "display": "fullscreen",
- "background_color": "#0d2b45",
- "theme_color": "#0d2b45",
+ "display": "standalone",
+ "background_color": "#ffecd6",
+ "theme_color": "#ffecd6",
  "lang": "es",
  "icons": [
   {"src": "logo-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},

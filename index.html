@@ -2,7 +2,7 @@
 <html lang="es"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>MuniList</title>
-<meta name="theme-color" content="#0d2b45">
+<meta name="theme-color" content="#ffecd6">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="logo-192.png">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@300;400;600;700&family=Space+Mono:wght@400;700&display=swap">
@@ -47,9 +47,8 @@
  <main class="view" id="despensa" hidden>
  <div class="col">
   <div class="top"><h1>Inventario</h1><button class="gear" aria-label="Configuración"></button></div>
-  <div class="card hero" id="dhero"><span class="mut">[SE ACABARON]</span><span class="mut sync" role="status" hidden></span><b class="tot" id="zeros">–</b><span class="mut" id="zlist"></span></div>
+  <p class="sync" role="status" hidden></p>
   <p class="info" role="status" hidden></p>
-  <div class="card" id="pushcard" hidden><p>Activá los avisos para enterarte cuando se acaba algo.</p><div class="two"><button class="on" id="pushon">Activar avisos</button><button id="pushno">Ahora no</button></div></div>
  </div>
  <div class="col"><div class="col" id="dgroups"></div>
   <button type="button" class="tplrow" data-tpl="d"><span class="ti"></span><span class="t">Plantillas</span><small id="tcd"></small></button>
@@ -65,14 +64,14 @@
 </nav>
 <dialog id="itd" aria-labelledby="ith"><form class="form" id="itf" autocomplete="off" novalidate>
  <h2 class="dot" id="ith"></h2>
- <input id="n" maxlength="80" placeholder="¿Qué producto?" aria-label="Producto" enterkeyhint="done"><div id="sug" hidden></div>
+ <input id="n" maxlength="80" placeholder="¿Qué producto?" aria-label="Producto" enterkeyhint="done"><div id="sug" hidden></div><p id="added" role="status"></p>
  <label id="qw">Cantidad que hay<input id="q" inputmode="numeric" maxlength="4"></label>
  <span class="mut">Categoría</span><p id="ask" role="status" hidden></p><div class="chips" id="cc"></div>
  <input id="cnew" maxlength="40" placeholder="Nombre de la categoría nueva" aria-label="Categoría nueva" hidden>
  <div id="lw" class="form"><span class="mut">Dónde se compra</span><div class="chips" id="lc"></div>
  <input id="lnew" maxlength="40" placeholder="Nombre del lugar nuevo" aria-label="Lugar nuevo" hidden></div>
  <div id="sw" class="form"><span class="mut">Estado</span><div class="chips" id="sc"></div></div>
- <p id="err" role="alert"></p><p id="added" class="mut" role="status"></p>
+ <p id="err" role="alert"></p>
  <div class="two"><button class="on" id="isave">Añadir</button><button type="button" id="icancel">Listo</button></div>
  <button type="button" id="idel" class="danger">Borrar</button>
 </form></dialog>

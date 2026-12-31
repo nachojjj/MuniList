@@ -34,9 +34,9 @@ function learn(list){const old=memo(),out={};
 
 // ---------- dibujo ----------
 const shut=()=>pref('cerradas')||[];
-function panel(key,name,sub,rows){
+function panel(key,name,rows){
  const d=el('details',{open:!shut().includes(key)});d.style.setProperty('--k',catColor(name));
- const s=F(el('summary',{},catIcon(name),el('span',{className:'t',textContent:name},el('small',{textContent:sub}))),'s'+key);
+ const s=F(el('summary',{},catIcon(name),el('span',{className:'t',textContent:name})),'s'+key);
  s.onclick=()=>{const c=shut().filter(k=>k!==key);if(d.open)c.push(key);pref('cerradas',c)};
  d.append(s,el('ul',{},...rows));return d}
 const setSt=(id,st)=>db.write(merge('item/'+id,{st}));
@@ -58,12 +58,12 @@ function itemRow(id,i){
  return el('li',{className:'it st'+st},b,
   F(el('button',{type:'button',className:'no',textContent:st===2?'Quitar marca':'No estaba',onclick:()=>setSt(id,st===2?0:2)}),'n'+id),
   F(el('button',{type:'button',className:'ed',textContent:'✎',ariaLabel:'Editar '+i.n,onclick:()=>openItem('l',id)}),'e'+id))}
-function grouped(list,key,order,sin){const g=new Map([...order,sin].map(k=>[k,[]]));list.forEach(e=>{const k=e[1][key]||sin;(g.get(k)||g.set(k,[]).get(k)).push(e)});return[...g].filter(x=>x[1].length)}
+function grouped(list,key,order,sin){const g=new Map([sin,...order].map(k=>[k,[]]));list.forEach(e=>{const k=e[1][key]||sin;(g.get(k)||g.set(k,[]).get(k)).push(e)});return[...g].filter(x=>x[1].length)}
 function drawList(){
  const l=items();
  swap($('tabs'),[['c','Por categoría'],['l','Por lugar']].map(([k,t])=>F(el('button',{type:'button',textContent:t,className:by===k?'on':'',ariaPressed:String(by===k),onclick:()=>{by=k;pref('ver',k);drawList()}}),'t'+k)));
  const g=grouped(l,by,by==='c'?cats():places(),by==='c'?SINC:SINL);
- swap($('groups'),g.length?g.map(([k,r])=>{const f=r.filter(([,i])=>i.st!==1).length;return panel('l'+by+k,k,f?'faltan '+f+' de '+r.length:'listo',r.map(([id,i])=>itemRow(id,i)))})
+ swap($('groups'),g.length?g.map(([k,r])=>panel('l'+by+k,k,r.map(([id,i])=>itemRow(id,i))))
   :[el('div',{className:'card'},el('p',{className:'mut empty',textContent:desk.matches?'Tu lista está vacía. Escribí los productos a la izquierda o cargá una plantilla.':'Tu lista está vacía. Tocá "Agregar" o cargá una plantilla.'}),
    F(el('button',{type:'button',className:'on',textContent:'Usar una plantilla',onclick:()=>openTpls('l')}),'vt'))]);
  $('finish').hidden=!l.length;
@@ -78,13 +78,10 @@ function stockRow(id,i){
 // lo agotado sube al entrar a la sección, no mientras se toca: así los botones no se corren bajo el dedo
 const lift=()=>zeroTop=new Set(stock().filter(([,i])=>!i.cant).map(([id])=>id));
 function drawStock(){
- const s=stock(),z=s.filter(([,i])=>!i.cant);
- $('zeros').textContent=z.length?z.length+(z.length===1?' producto':' productos'):s.length?'Nada':'–';
- $('zlist').textContent=z.length?z.map(([,i])=>i.n).join(', '):s.length?'Hay de todo: '+s.length+' productos en el inventario.':'Todavía no hay productos.';
- $('dhero').classList.toggle('bad0',z.length>0);
+ const s=stock();
  const sorted=[...s].sort((a,b)=>zeroTop.has(b[0])-zeroTop.has(a[0])||a[1].n.localeCompare(b[1].n,'es'));
  const g=grouped(sorted,'c',dcats(),SINC);
- swap($('dgroups'),g.length?g.map(([k,r])=>{const n=r.filter(([,i])=>!i.cant).length;return panel('d'+k,k,r.length+(r.length===1?' producto':' productos')+(n?' · '+n+' en 0':''),r.map(([id,i])=>stockRow(id,i)))})
+ swap($('dgroups'),g.length?g.map(([k,r])=>panel('d'+k,k,r.map(([id,i])=>stockRow(id,i))))
   :[el('div',{className:'card'},el('p',{className:'mut empty',textContent:'El inventario está vacío. Agregá los productos que siempre tenés en casa y cuántos hay.'}),F(el('button',{type:'button',className:'on',textContent:'Agregar el primero',onclick:()=>openItem('d')}),'vd'))])}
 let queued=false;
 function render(){
@@ -156,9 +153,10 @@ $('itf').onsubmit=e=>{e.preventDefault();$('err').textContent='';
  db.write(...ops);
  if(ed.id){$('itd').close();return}
  // queda abierta para cargar el siguiente, con la misma categoría y lugar
- $('added').textContent='✓ Agregado: '+n;$('n').value='';$('q').value=1;$('cnew').hidden=$('lnew').hidden=true;$('cnew').value=$('lnew').value='';
+ $('added').textContent='✓ Agregado: '+n+(c===SINC?' (sin categoría)':'');$('n').value='';$('q').value=1;$('cnew').hidden=$('lnew').hidden=true;$('cnew').value=$('lnew').value='';
  ed.c=c===SINC?'':c;ed.l=l===SINL?'':l;ed.touched=ed.touchedL=0;chips();$('n').focus()};
-$('icancel').onclick=()=>$('itd').close();
+// Listo también agrega lo que quedó escrito
+$('icancel').onclick=()=>{if(!ed.id&&$('n').value.trim()){$('itf').requestSubmit();if($('err').textContent)return}$('itd').close()};
 sure($('idel'),'Tocá de nuevo para borrar',()=>{db.write(del((ed.kind==='l'?'item/':'despensa/')+ed.id));$('itd').close()});
 
 // ---------- cargar varios (PC) ----------
@@ -285,7 +283,7 @@ const saveSub=s=>{const j=s.toJSON();return db.sb.from('ml_equipos').upsert({end
 async function pushState(){const s=canPush?await getSub().catch(()=>null):null,on=!!s&&Notification.permission==='granted';
  $('pst').textContent=!canPush?'Este navegador no permite avisos. En Android usá Chrome.':on?'Activados: te avisa cuando algo se acaba o queda 1.':Notification.permission==='denied'?'Están bloqueados. Habilitá las notificaciones de esta app en los ajustes del teléfono o del navegador.':'Desactivados.';
  $('cpush').hidden=!canPush||(!on&&Notification.permission==='denied');$('cpush').textContent=on?'Desactivar avisos':'Activar avisos';$('cpush').dataset.on=on?1:'';$('ptest').hidden=!on;
- $('pushcard').hidden=!canPush||on||Notification.permission==='denied'||!!pref('sinavisos');return on}
+ return on}
 async function pushOn(){
  if(await Notification.requestPermission()!=='granted'){await pushState();throw new Error('No diste permiso para los avisos.')}
  const fail=new Error('No se pudieron activar. Revisá la conexión y probá de nuevo.');
@@ -296,9 +294,7 @@ async function pushOn(){
  await pushState()}
 async function pushOff(){const s=canPush&&await getSub();if(!s)return;await db.sb.from('ml_equipos').delete().eq('endpoint',s.endpoint);await s.unsubscribe()}
 async function toggle(b,fn,out){b.disabled=true;try{await fn();out('')}catch(e){out(e.message)}b.disabled=false}
-$('pushon').onclick=()=>toggle($('pushon'),pushOn,t=>$('msg').textContent=t);
-$('pushno').onclick=()=>{pref('sinavisos',1);$('pushcard').hidden=true};
-$('cpush').onclick=()=>toggle($('cpush'),async()=>{if($('cpush').dataset.on){await pushOff();pref('sinavisos',1);await pushState()}else await pushOn()},say);
+$('cpush').onclick=()=>toggle($('cpush'),async()=>{if($('cpush').dataset.on){await pushOff();await pushState()}else await pushOn()},say);
 $('ptest').onclick=async()=>{const{error}=await db.sb.from('ml_avisos').insert({para:db.uid,titulo:'MuniList: aviso de prueba',texto:'Los avisos funcionan en este equipo.'});say(error?'No se pudo mandar. Revisá la conexión.':'Enviado. Tiene que llegar en unos segundos.')};
 
 // ---------- navegación ----------

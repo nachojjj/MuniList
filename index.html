@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>MuniList</title>
+<meta name="theme-color" content="#000699">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icono-192.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@300;400;600;700&family=Space+Mono:wght@400;700&display=swap">
+<link rel="stylesheet" href="styles.css">
+</head><body>
+<div id="gate" hidden><form id="login" class="card">
+ <h1>MuniList</h1>
+ <label>Correo<input id="mail" type="email" autocomplete="username" required></label>
+ <label>Contraseña<input id="pass" type="password" autocomplete="current-password" minlength="8" required></label>
+ <label id="invw" hidden>Código de invitación<input id="inv" autocomplete="off" autocapitalize="characters" maxlength="12"></label>
+ <button class="on" id="enter">Ingresar</button>
+ <button type="button" id="signup">Tengo una invitación</button>
+ <p id="gmsg" role="status"></p>
+</form></div>
+<div id="splash">MuniList</div>
+<div class="wrap">
+ <p id="msg" role="status"></p>
+ <main class="view" id="lista">
+ <div class="col">
+  <div class="top"><h1>Mi lista</h1><button class="gear" aria-label="Configuración"></button></div>
+  <div class="card hero"><span class="mut">[TOTAL ESTIMADO]</span><span class="mut sync" role="status" hidden></span><b class="tot" id="total">–</b><div class="px stack" id="bar" aria-hidden="true"></div><span class="mut" id="left"></span></div>
+  <form class="card" id="bulk">
+   <h2 class="dot">Agregar varios</h2>
+   <label>Un producto por renglón<textarea id="bt" placeholder="Leche $1850&#10;Fideos&#10;Lavandina" spellcheck="false"></textarea></label>
+   <div class="two"><label>Categoría<select id="bc"></select></label><label>Lugar<select id="bl"></select></label></div>
+   <span class="mut">El precio es opcional, con $ al final. "Automático" usa la categoría y el lugar de la última vez.</span>
+   <button class="on" id="bgo" disabled>Agregar productos</button>
+   <p id="ok" role="status"></p>
+  </form>
+ </div>
+ <div class="col">
+  <div class="tabs" id="tabs"></div>
+  <p id="info" class="mut" role="status" hidden></p>
+  <div class="col" id="groups"></div>
+  <p class="mut hint touch">Tocá para tachar. Mantené apretado si no estaba.</p>
+  <p class="mut hint mouse">Clic para tachar. "No estaba" lo deja pendiente en amarillo.</p>
+  <button id="finish" class="on" hidden>Terminar compra</button>
+ </div>
+ </main>
+ <main class="view" id="despensa" hidden>
+ <div class="col">
+  <div class="top"><h1>Despensa</h1><button class="gear" aria-label="Configuración"></button></div>
+  <div class="card hero" id="dhero"><span class="mut">[SE ACABARON]</span><span class="mut sync" role="status" hidden></span><b class="tot" id="zeros">–</b><span class="mut" id="zlist"></span></div>
+  <div class="card" id="pushcard" hidden><p>Activá los avisos para enterarte cuando se acaba algo.</p><div class="two"><button class="on" id="pushon">Activar avisos</button><button id="pushno">Ahora no</button></div></div>
+ </div>
+ <div class="col" id="dgroups"></div>
+ </main>
+ <main class="view" id="plantillas" hidden>
+ <div class="col">
+  <div class="top"><h1>Plantillas</h1><button class="gear" aria-label="Configuración"></button></div>
+  <form class="card form" id="tsave"><h2 class="dot">Guardar mi lista como plantilla</h2>
+   <label>Nombre<input id="tn" maxlength="40" placeholder="Ej.: Compra semanal"></label><button class="on" id="tgo">Guardar plantilla</button><p class="mut" id="tmsg" role="status"></p></form>
+ </div>
+ <div class="col"><div class="card list"><h2 class="dot">Mis plantillas</h2><ul id="tlist"></ul></div></div>
+ </main>
+</div>
+<nav>
+ <div class="brand">MuniList</div>
+ <button id="nl" class="cur" aria-current="page"><span></span>Lista</button>
+ <button id="plus"><span></span>Agregar</button>
+ <button id="nd"><span></span>Despensa</button>
+ <button id="nt"><span></span>Plantillas</button>
+ <p class="keys-help">N: agregar producto<br>1, 2, 3: cambiar de sección</p>
+</nav>
+<dialog id="itd" aria-labelledby="ith"><form class="form" id="itf" autocomplete="off" novalidate>
+ <h2 class="dot" id="ith"></h2>
+ <input id="n" maxlength="80" placeholder="¿Qué producto?" aria-label="Producto" enterkeyhint="done"><div id="sug" hidden></div>
+ <input id="p" inputmode="decimal" placeholder="$ Precio (opcional)" aria-label="Precio, opcional">
+ <label id="qw">Cantidad que hay<input id="q" inputmode="numeric" maxlength="4"></label>
+ <span class="mut">Categoría</span><p id="ask" role="status" hidden></p><div class="chips" id="cc"></div>
+ <input id="cnew" maxlength="40" placeholder="Nombre de la categoría nueva" aria-label="Categoría nueva" hidden>
+ <div id="lw" class="form"><span class="mut">Dónde se compra</span><div class="chips" id="lc"></div>
+ <input id="lnew" maxlength="40" placeholder="Nombre del lugar nuevo" aria-label="Lugar nuevo" hidden></div>
+ <div id="sw" class="form"><span class="mut">Estado</span><div class="chips" id="sc"></div></div>
+ <p id="err" role="alert"></p><p id="added" class="mut" role="status"></p>
+ <div class="two"><button class="on" id="isave">Añadir</button><button type="button" id="icancel">Listo</button></div>
+ <button type="button" id="idel" class="danger">Borrar</button>
+</form></dialog>
+<dialog id="fin" aria-label="Terminar compra"><div class="form">
+ <h2 class="dot">Terminar compra</h2><p id="ftxt" style="margin:0"></p>
+ <button class="on" id="fok">Sacar lo tachado</button>
+ <button id="fall" class="danger">Vaciar toda la lista</button>
+ <button id="fno">Cancelar</button>
+</div></dialog>
+<dialog id="ld" aria-label="Cargar plantilla"><div class="form">
+ <h2 class="dot" id="lt"></h2><p style="margin:0">Tu lista ya tiene productos. ¿Qué hacemos con ellos?</p>
+ <button class="on" id="lsum">Dejarlos y sumar la plantilla</button>
+ <button id="lrep" class="danger">Borrarlos y usar solo la plantilla</button>
+ <button id="lno">Cancelar</button>
+</div></dialog>
+<dialog id="cfg" aria-label="Configuración"><div class="form">
+ <h2>Avisos en este equipo</h2><p class="mut" id="pst" style="margin:0"></p>
+ <button type="button" class="on" id="cpush">Activar avisos</button><button type="button" id="ptest" hidden>Mandarme un aviso de prueba</button>
+ <h2>Categorías y lugares</h2>
+ <label>Qué querés cambiar<select id="ck"><option value="c">Categorías de mi lista</option><option value="l">Lugares de compra</option><option value="d">Categorías de la despensa</option></select></label>
+ <label>Agregar<input id="ca" maxlength="40" placeholder="Nombre nuevo"></label><button type="button" class="on" id="cadd">Agregar</button>
+ <label>Elegí uno para cambiar<select id="cs"></select></label><label>Nombre nuevo<input id="cn" maxlength="40"></label>
+ <div class="two"><button type="button" id="cren">Renombrar</button><button type="button" id="cdel" class="danger">Eliminar</button></div>
+ <h2>Invitar a la otra persona</h2><span class="mut">El código sirve una sola vez y vence en 7 días. Comparten la despensa. Tu lista la ves solo vos.</span>
+ <button type="button" id="inew">Crear código</button><p class="code" id="icode" role="status"></p>
+ <h2>Tus datos</h2>
+ <button type="button" id="exp">Descargar copia (para Excel)</button>
+ <button type="button" id="bak">Descargar respaldo completo</button>
+ <button type="button" id="imp">Importar un respaldo</button><input type="file" id="impf" accept=".json" hidden>
+ <span class="mut">Importar reemplaza tu lista. En plantillas y despensa solo agrega lo que falte.</span>
+ <button type="button" id="out">Cerrar sesión</button>
+ <p class="mut" id="cmsg" role="status"></p>
+ <button type="button" id="cclose">Cerrar</button>
+</div></dialog>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<script src="icons.js"></script>
+<script src="db.js"></script>
+<script src="app.js"></script>
+</body></html>

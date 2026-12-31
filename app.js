@@ -1,0 +1,332 @@
+const $=id=>document.getElementById(id), SINC='Sin categoría', SINL='Sin lugar';
+let db=null, view='lista', by='c', zeroTop=new Set();
+const pref=(k,v)=>{try{if(v===undefined)return JSON.parse(localStorage.getItem('munilist:'+k));localStorage.setItem('munilist:'+k,JSON.stringify(v))}catch(e){return null}};
+by=pref('ver')==='l'?'l':'c';
+const desk=matchMedia('(min-width:900px) and (hover:hover) and (pointer:fine)');
+const money=v=>'$'+Math.round(v).toLocaleString('es-AR');
+const num=s=>{s=String(s).replace(/[$\s]/g,'');if(s.includes(','))s=s.replace(/\./g,'').replace(',','.');else if(/^\d{1,3}(\.\d{3})+$/.test(s))s=s.replace(/\./g,'');return s===''?NaN:Number(s)};
+const norm=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ').trim();
+const group=t=>t.replace(/\B(?=(\d{3})+(?!\d))/g,'.');
+const fmt=v=>{const[a,b]=String(Math.round(v*100)/100).split('.');return'$'+group(a)+(b?','+b:'')};
+const cap=s=>s.charAt(0).toUpperCase()+s.slice(1);
+const nid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+function mask(e){const x=e.target;
+ let v=x.value;const at=x.selectionStart;
+ if(e.data==='.'&&!v.includes(',')&&at>0)v=v.slice(0,at-1)+','+v.slice(at);
+ const after=v.slice(at).replace(/[^\d,]/g,'').length;
+ let[a,...b]=v.replace(/[^\d,]/g,'').split(',');a=a.replace(/^0+(?=\d)/,'');
+ const out=a||b.length?'$'+group(a||'0')+(b.length?','+b.join('').slice(0,2):''):'';
+ x.value=out;let pos=out.length,k=after;while(k>0&&pos>0){pos--;if(/[\d,]/.test(out[pos]))k--}
+ x.setSelectionRange(pos,pos)}
+function el(t,props,...kids){const e=Object.assign(document.createElement(t),props);e.append(...kids);return e}
+// redibuja sin perder el foco del teclado (data-f identifica cada control)
+function swap(box,nodes){const f=box.contains(document.activeElement)&&document.activeElement.dataset.f;box.replaceChildren(...nodes);if(f)[...box.querySelectorAll('[data-f]')].find(n=>n.dataset.f===f)?.focus()}
+const F=(e,f)=>{e.dataset.f=f;return e};
+// un botón que borra pide un segundo toque
+function sure(b,text,fn){let t;const base=b.textContent,off=()=>{clearTimeout(t);delete b.dataset.sure;b.textContent=base};
+ b.onclick=e=>{if(!b.dataset.sure){b.dataset.sure=1;b.textContent=text;t=setTimeout(off,4000);return}off();fn(e)};b.reset=off;return b}
+
+// ---------- datos ----------
+const items=()=>db?db.all('item'):[], stock=()=>db?db.all('despensa'):[], tpls=()=>db?db.all('plantilla'):[];
+const conf=()=>db?.get('config/main')||{cats:['Comida','Limpieza'],lugares:['Carrefour','Pigmento','Pimpollo','Carnicería','Fiambrería']};
+const memo=()=>db?.get('config/memo')||{};
+const uniq=(list,extra,sin)=>[...new Set([...list,...extra])].filter(x=>x&&x!==sin);
+const cats=()=>uniq(conf().cats||[],items().map(([,i])=>i.c),SINC), places=()=>uniq(conf().lugares||[],items().map(([,i])=>i.l),SINL);
+const dcats=()=>db?uniq(db.all('dcat').map(([,c])=>c.n),stock().map(([,i])=>i.c),SINC):[];
+const same=(list,name)=>list.find(x=>norm(x)===norm(name))||name; // "comida" usa la "Comida" que ya existe
+const merge=(key,data)=>({t:'merge',key,data}), del=key=>({t:'del',key});
+const newItem=(i,x=0)=>({t:'set',key:'item/'+nid()+x,data:{n:i.n,p:i.p??null,c:i.c||SINC,l:i.l||SINL,st:0,o:Date.now()+x}});
+// lo que ya se compró: categoría, lugar y precio de la última vez. "ask": hubo más de una categoría habitual
+const ranked=o=>Object.entries(o||{}).sort((a,b)=>b[1]-a[1]);
+const known=name=>{const m=memo()[norm(name)];if(!m)return null;const c=ranked(m.c);return{...m,cat:c[0]?.[0]||'',place:m.last||'',ask:c.length>1&&c[1][1]>=2}};
+function learn(list){const old=memo(),out={};
+ for(const i of list){const k=norm(i.n),m=out[k]||old[k]||{x:0,c:{}};
+  out[k]={n:i.n,x:m.x+1,c:i.c!==SINC?{...m.c,[i.c]:(m.c?.[i.c]||0)+1}:m.c||{},last:i.l!==SINL?i.l:m.last||'',p:i.p??m.p??null}}
+ return merge('config/memo',out)}
+
+// ---------- dibujo ----------
+const shut=()=>pref('cerradas')||[];
+function panel(key,name,sub,rows){
+ const d=el('details',{open:!shut().includes(key)});d.style.setProperty('--k',catColor(name));
+ const s=F(el('summary',{},catIcon(name),el('span',{className:'t',textContent:name},el('small',{textContent:sub}))),'s'+key);
+ s.onclick=()=>{const c=shut().filter(k=>k!==key);if(d.open)c.push(key);pref('cerradas',c)};
+ d.append(s,el('ul',{},...rows));return d}
+const setSt=(id,st)=>db.write(merge('item/'+id,{st}));
+let holding=false;
+function itemRow(id,i){
+ const o=by==='c'?i.l:i.c, other=o===SINC||o===SINL?'':o, st=i.st||0;
+ const b=F(el('button',{type:'button',className:'nm'},el('span',{className:'box',textContent:st===1?'✓':st===2?'!':'',ariaHidden:'true'}),
+  el('span',{},el('span',{className:'n',textContent:i.n}),el('small',{textContent:[st===2?'No estaba':'',other].filter(Boolean).join(' · ')}))),'i'+id);
+ b.setAttribute('aria-label',[i.n,['pendiente','comprado','no estaba'][st],other].filter(Boolean).join(', '));
+ // tocar = tachar; mantener apretado medio segundo = no estaba
+ let t=0,x=0,y=0,held=false;
+ const stop=()=>{clearTimeout(t);t=0;holding=false;b.classList.remove('hold')};
+ b.onpointerdown=e=>{if(e.button)return;held=false;x=e.clientX;y=e.clientY;holding=true;b.classList.add('hold');
+  t=setTimeout(()=>{t=0;held=true;b.classList.remove('hold');b.parentElement.className='it st'+(st===2?0:2);navigator.vibrate?.(35);setSt(id,st===2?0:2)},500)};
+ b.onpointermove=e=>{if(t&&Math.hypot(e.clientX-x,e.clientY-y)>10)stop()};
+ b.onpointerup=b.onpointercancel=b.onpointerleave=stop;
+ b.oncontextmenu=e=>e.preventDefault();
+ b.onclick=()=>{if(held){held=false;return}setSt(id,st===1?0:1)};
+ return el('li',{className:'it st'+st},b,el('b',{className:'p',textContent:i.p?money(i.p):''}),
+  F(el('button',{type:'button',className:'no',textContent:st===2?'Quitar marca':'No estaba',onclick:()=>setSt(id,st===2?0:2)}),'n'+id),
+  F(el('button',{type:'button',className:'ed',textContent:'✎',ariaLabel:'Editar '+i.n,onclick:()=>openItem('l',id)}),'e'+id))}
+function grouped(list,key,order,sin){const g=new Map([...order,sin].map(k=>[k,[]]));list.forEach(e=>{const k=e[1][key]||sin;(g.get(k)||g.set(k,[]).get(k)).push(e)});return[...g].filter(x=>x[1].length)}
+function drawList(){
+ const l=items(),sum=f=>l.filter(f).reduce((t,[,i])=>t+(i.p||0),0),n=s=>l.filter(([,i])=>(i.st||0)===s).length;
+ const done=n(1),miss=n(2),left=l.length-done;
+ $('total').textContent=money(sum(()=>true));
+ $('bar').hidden=!l.length;
+ swap($('bar'),[[done,'var(--lime)'],[miss,'#ffe84a']].filter(x=>x[0]).map(([v,c])=>{const i=el('i');i.style.cssText='flex:none;width:'+v/l.length*100+'%;background-color:'+c;return i}));
+ const noP=l.filter(([,i])=>!i.p).length;
+ $('left').textContent=!l.length?'Todavía no hay productos.':(left?'Faltan '+left+' de '+l.length:'Compraste todo')+(done?' · tachado '+money(sum(([,i])=>i.st===1)):'')+(miss?' · no estaban '+miss:'')+(noP?' · '+noP+' sin precio':'');
+ swap($('tabs'),[['c','Por categoría'],['l','Por lugar']].map(([k,t])=>F(el('button',{type:'button',textContent:t,className:by===k?'on':'',ariaPressed:String(by===k),onclick:()=>{by=k;pref('ver',k);drawList()}}),'t'+k)));
+ const g=grouped(l,by,by==='c'?cats():places(),by==='c'?SINC:SINL);
+ swap($('groups'),g.length?g.map(([k,r])=>{const f=r.filter(([,i])=>i.st!==1).length;return panel('l'+by+k,k,f?'faltan '+f+' de '+r.length:'listo',r.map(([id,i])=>itemRow(id,i)))})
+  :[el('div',{className:'card'},el('p',{className:'mut empty',textContent:desk.matches?'Tu lista está vacía. Escribí los productos a la izquierda o cargá una plantilla.':'Tu lista está vacía. Tocá "Agregar" o cargá una plantilla.'}),
+   F(el('button',{type:'button',className:'on',textContent:'Ver mis plantillas',onclick:()=>go('plantillas')}),'vt'))]);
+ $('finish').hidden=!l.length;
+ for(const[id,list,sin]of[['bc',cats(),SINC],['bl',places(),SINL]]){const v=$(id).value,o=['',...list,sin];if($(id).options.length!==o.length||o.some((x,k)=>$(id).options[k].value!==x)){$(id).replaceChildren(...o.map(x=>new Option(x||'Automático',x)));if(o.includes(v))$(id).value=v}}}
+const add=(id,n)=>db.write({t:'sum',key:'despensa/'+id,n,op:nid()});
+function stockRow(id,i){
+ const z=i.cant===0,w=el('span',{className:'warn'});w.innerHTML=pix(WARN,RED);
+ const minus=F(el('button',{type:'button',textContent:'−',ariaLabel:'Quitar uno: '+i.n,disabled:z,onclick:()=>add(id,-1)}),'m'+id);
+ return el('li',{className:'st'+(z?' zero':i.cant===1?' one':'')},w,
+  F(el('button',{type:'button',className:'nm',ariaLabel:'Editar '+i.n,onclick:()=>openItem('d',id)},el('span',{textContent:i.n}),...(z||i.cant===1?[el('small',{textContent:z?'SE ACABÓ':'Queda 1'})]:[])),'d'+id),
+  el('div',{className:'cnt'},minus,el('output',{textContent:i.cant,ariaLabel:'Hay '+i.cant}),F(el('button',{type:'button',textContent:'+',ariaLabel:'Agregar uno: '+i.n,onclick:()=>add(id,1)}),'a'+id)))}
+// lo agotado sube al entrar a la sección, no mientras se toca: así los botones no se corren bajo el dedo
+const lift=()=>zeroTop=new Set(stock().filter(([,i])=>!i.cant).map(([id])=>id));
+function drawStock(){
+ const s=stock(),z=s.filter(([,i])=>!i.cant);
+ $('zeros').textContent=z.length?z.length+(z.length===1?' producto':' productos'):s.length?'Nada':'–';
+ $('zlist').textContent=z.length?z.map(([,i])=>i.n).join(', '):s.length?'Hay de todo: '+s.length+' productos en la despensa.':'Todavía no hay productos.';
+ $('dhero').classList.toggle('bad0',z.length>0);
+ const sorted=[...s].sort((a,b)=>zeroTop.has(b[0])-zeroTop.has(a[0])||a[1].n.localeCompare(b[1].n,'es'));
+ const g=grouped(sorted,'c',dcats(),SINC);
+ swap($('dgroups'),g.length?g.map(([k,r])=>{const n=r.filter(([,i])=>!i.cant).length;return panel('d'+k,k,r.length+(r.length===1?' producto':' productos')+(n?' · '+n+' en 0':''),r.map(([id,i])=>stockRow(id,i)))})
+  :[el('div',{className:'card'},el('p',{className:'mut empty',textContent:'La despensa está vacía. Agregá los productos que siempre tenés en casa y cuántos hay.'}),F(el('button',{type:'button',className:'on',textContent:'Agregar el primero',onclick:()=>openItem('d')}),'vd'))])}
+let tplSig='';
+function drawTpls(){
+ const sig=JSON.stringify(tpls());if(sig===tplSig)return;tplSig=sig;
+ swap($('tlist'),tpls().length?tpls().map(([id,t])=>{const s=t.items.reduce((a,i)=>a+(i.p||0),0);
+  return el('li',{className:'tpl'},el('div',{className:'nm'},el('strong',{textContent:t.n}),el('small',{textContent:t.items.length+' productos'+(s?' · '+money(s):'')+' · '+t.items.map(i=>i.n).join(', ')})),
+   F(el('button',{type:'button',className:'on',textContent:'Cargar',ariaLabel:'Cargar '+t.n,onclick:()=>askLoad(t)}),'c'+id),
+   F(sure(el('button',{type:'button',className:'danger',textContent:'Borrar'}),'¿Seguro?',()=>db.write(del('plantilla/'+id))),'b'+id))})
+  :[el('li',{className:'mut',textContent:'No tenés plantillas guardadas.'})])}
+let queued=false;
+function render(){
+ // si hay un dedo apoyado se espera: redibujar cortaría el "mantener apretado"
+ if(holding){if(!queued){queued=true;setTimeout(()=>{queued=false;render()},120)}return}
+ drawList();drawStock();drawTpls()}
+let infoT;const info=t=>{const p=$('info');p.textContent=t;p.hidden=false;clearTimeout(infoT);infoT=setTimeout(()=>p.hidden=true,6000)};
+
+// ---------- agregar y editar ----------
+let ed={}, sugs=[], sel=0;
+const chipSet=(box,list,cur,set,inp)=>{const adding=!$(inp).hidden;
+ swap($(box),[...list.map(c=>F(el('button',{type:'button',className:c===cur&&!adding?'on':'',ariaPressed:String(c===cur&&!adding),onclick:()=>{$(inp).hidden=true;$(inp).value='';set(c===cur&&!adding?'':c);chips()}},catIcon(c),c),c)),
+  F(el('button',{type:'button',textContent:'+',className:adding?'on':'',ariaLabel:'Agregar otro',onclick:()=>{$(inp).hidden=false;chips();$(inp).focus()}}),'+')])};
+function chips(){
+ const k=ed.kind==='l'&&!ed.id?known($('n').value):null;
+ $('ask').hidden=!(k?.ask&&!ed.c&&$('cnew').hidden);if(!$('ask').hidden)$('ask').textContent='A "'+k.n+'" lo anotaste en varias categorías. ¿Cuál es esta vez?';
+ chipSet('cc',ed.kind==='l'?cats():dcats(),ed.c,v=>{ed.c=v;ed.touched=1},'cnew');
+ if(ed.kind!=='l')return;
+ chipSet('lc',places(),ed.l,v=>{ed.l=v;ed.touchedL=1},'lnew');
+ swap($('sc'),['Pendiente','Comprado','No estaba'].map((t,x)=>F(el('button',{type:'button',textContent:t,className:ed.st===x?'on':'',ariaPressed:String(ed.st===x),onclick:()=>{ed.st=x;chips()}}),t)))}
+function openItem(kind,id){
+ if(!db?.ready){$('msg').textContent='Todavía no se cargaron los datos.';return}
+ const i=id?db.get((kind==='l'?'item/':'despensa/')+id):null;if(id&&!i)return;
+ const list=kind==='l';ed={kind,id,c:i&&i.c!==SINC?i.c:'',l:i&&i.l!==SINL?i.l||'':'',st:i?.st||0,cant:i?.cant};
+ $('ith').textContent=id?'Editar producto':list?'Agregar a mi lista':'Agregar a la despensa';
+ $('n').value=i?.n||'';$('p').value=i?.p?fmt(i.p):'';$('q').value=i?i.cant:1;
+ $('p').hidden=$('lw').hidden=!list;$('qw').hidden=list;$('sw').hidden=!list||!id;
+ $('cnew').hidden=$('lnew').hidden=true;$('cnew').value=$('lnew').value='';$('sug').hidden=true;$('err').textContent=$('added').textContent='';
+ $('isave').textContent=id?'Guardar':'Añadir';$('icancel').textContent=id?'Cancelar':'Listo';$('idel').hidden=!id;$('idel').reset();
+ chips();$('itd').showModal();if(!id)$('n').focus();else $('isave').focus()}
+function suggest(){const q=norm($('n').value);
+ sugs=q&&ed.kind==='l'&&!ed.id?Object.entries(memo()).filter(([k,m])=>m.x>=3&&k.includes(q)&&k!==q).sort((a,b)=>b[0].startsWith(q)-a[0].startsWith(q)||b[1].x-a[1].x).slice(0,5).map(e=>e[1]):[];
+ $('sug').hidden=!sugs.length;
+ $('sug').replaceChildren(...sugs.map((m,x)=>el('button',{type:'button',className:x===sel?'sel':'',onpointerdown:e=>{e.preventDefault();pick(m)}},el('span',{textContent:m.n}),el('small',{textContent:m.p?money(m.p):''}))))}
+function recall(){if(ed.kind!=='l'||ed.id)return;const k=known($('n').value);
+ if(!k)return; if(!ed.touched)ed.c=k.ask?'':k.cat;if(!ed.touchedL)ed.l=k.place}
+function pick(m){$('n').value=m.n;sugs=[];$('sug').hidden=true;recall();chips();$('p').focus()}
+$('n').oninput=()=>{sel=0;recall();suggest();chips()};
+$('n').onkeydown=e=>{if($('sug').hidden)return;
+ if(e.key==='ArrowDown'){sel=(sel+1)%sugs.length;suggest();e.preventDefault()}
+ else if(e.key==='ArrowUp'){sel=(sel+sugs.length-1)%sugs.length;suggest();e.preventDefault()}
+ else if(e.key==='Tab'){pick(sugs[sel]);e.preventDefault()}
+ else if(e.key==='Escape'){$('sug').hidden=true;e.preventDefault()}};
+$('n').onblur=()=>setTimeout(()=>{if(document.activeElement!==$('n'))$('sug').hidden=true},180);
+$('p').addEventListener('input',mask);
+$('q').oninput=()=>$('q').value=$('q').value.replace(/\D/g,'');
+$('itf').onsubmit=e=>{e.preventDefault();$('err').textContent='';
+ const n=cap($('n').value.trim().replace(/\s+/g,' ')),list=ed.kind==='l',ops=[];
+ if(!n){$('err').textContent='Falta el nombre del producto.';$('n').focus();return}
+ const nc=$('cnew').hidden?'':cap($('cnew').value.trim()),nl=$('lnew').hidden?'':cap($('lnew').value.trim());
+ let c=ed.c||SINC,l=ed.l||SINL;
+ if(list){
+  const dup=items().find(([id,i])=>id!==ed.id&&norm(i.n)===norm(n)&&i.st!==1);
+  if(dup){$('err').textContent='"'+dup[1].n+'" ya está en tu lista.';return}
+  const cf=conf(),up={};
+  if(nc){c=same(cats(),nc);if(!cf.cats.includes(c)&&c!==SINC)up.cats=[...cf.cats,c]}
+  if(nl){l=same(places(),nl);if(!cf.lugares.includes(l)&&l!==SINL)up.lugares=[...cf.lugares,l]}
+  if(Object.keys(up).length)ops.push(merge('config/main',up));
+  const p=num($('p').value),it={n,p:p>0?p:null,c,l};
+  if(ed.id)ops.push(merge('item/'+ed.id,{...it,st:ed.st}));
+  else ops.push(newItem(it),learn([it]))
+ }else{
+  const dup=stock().find(([id,i])=>id!==ed.id&&norm(i.n)===norm(n));
+  if(dup){$('err').textContent='"'+dup[1].n+'" ya está en la despensa. Hay '+dup[1].cant+'.';return}
+  if(nc){c=same(dcats(),nc);if(!db.get('dcat/'+c)&&c!==SINC)ops.push({t:'add',key:'dcat/'+c,data:{n:c,o:Date.now()}})}
+  const q=Math.min(9999,parseInt($('q').value)||0);
+  if(ed.id){ops.push(merge('despensa/'+ed.id,{n,c}));if(q!==ed.cant)ops.push({t:'sum',key:'despensa/'+ed.id,n:q-ed.cant,op:nid()})}
+  else ops.push({t:'add',key:'despensa/'+nid(),data:{n,c,cant:q,o:Date.now()}})
+ }
+ db.write(...ops);
+ if(ed.id){$('itd').close();return}
+ // queda abierta para cargar el siguiente, con la misma categoría y lugar
+ $('added').textContent='✓ Agregado: '+n;$('n').value=$('p').value='';$('q').value=1;$('cnew').hidden=$('lnew').hidden=true;$('cnew').value=$('lnew').value='';
+ ed.c=c===SINC?'':c;ed.l=l===SINL?'':l;ed.touched=ed.touchedL=0;chips();$('n').focus()};
+$('icancel').onclick=()=>$('itd').close();
+sure($('idel'),'Tocá de nuevo para borrar',()=>{db.write(del((ed.kind==='l'?'item/':'despensa/')+ed.id));$('itd').close()});
+
+// ---------- cargar varios (PC) ----------
+const lines=()=>$('bt').value.split('\n').map(s=>s.trim().replace(/^[-*•]\s*/,'').replace(/\s+/g,' ')).filter(Boolean).map(s=>{
+ const m=/^(.*?)\s*\$\s*([\d.,]+)$/.exec(s),p=m&&m[1]?num(m[2]):NaN;return{n:cap((p>0?m[1]:s).slice(0,80)),p:p>0?p:null}});
+$('bt').oninput=()=>{const n=lines().length;$('bgo').disabled=!n;$('bgo').textContent=n?'Agregar '+n+(n===1?' producto':' productos'):'Agregar productos';$('ok').textContent=''};
+$('bt').onkeydown=e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();$('bulk').requestSubmit()}};
+function addMany(list){const have=new Set(items().filter(([,i])=>i.st!==1).map(([,i])=>norm(i.n))),out=[];let rep=0;
+ for(const i of list){const k=norm(i.n);if(have.has(k)){rep++;continue}have.add(k);out.push(i)}return{out,rep}}
+const said=(n,rep)=>(n===1?'Se agregó 1 producto.':'Se agregaron '+n+' productos.')+(rep?' '+rep+(rep===1?' ya estaba.':' ya estaban.'):'');
+$('bulk').onsubmit=e=>{e.preventDefault();if(!db?.ready)return;
+ const{out,rep}=addMany(lines()),full=out.map(i=>{const k=known(i.n);return{...i,c:$('bc').value||k?.cat||SINC,l:$('bl').value||k?.place||SINL}});
+ if(full.length)db.write(...full.map(newItem),learn(full));
+ $('bt').value='';$('bt').oninput();$('ok').textContent=said(full.length,rep);$('bt').focus()};
+
+// ---------- terminar compra ----------
+$('finish').onclick=()=>{const l=items(),d=l.filter(([,i])=>i.st===1),r=l.length-d.length,m=l.filter(([,i])=>i.st===2).length;
+ $('ftxt').textContent=(d.length?'Tachaste '+d.length+' por '+money(d.reduce((t,[,i])=>t+(i.p||0),0))+'. ':'No tachaste nada. ')+(r?'Quedan pendientes '+r+(m?', de los que '+m+' no estaban':'')+'.':'No queda nada pendiente.');
+ $('fok').hidden=!d.length;$('fall').reset();$('fin').showModal()};
+$('fok').onclick=()=>{db.write(...items().filter(([,i])=>i.st===1).map(([id])=>del('item/'+id)));$('fin').close();scrollTo(0,0)};
+sure($('fall'),'Tocá de nuevo para vaciar',()=>{db.write(...items().map(([id])=>del('item/'+id)));$('fin').close();scrollTo(0,0)});
+$('fno').onclick=()=>$('fin').close();
+
+// ---------- plantillas ----------
+let loadT;
+function askLoad(t){loadT=t;if(!items().length)return loadTpl(false);$('lt').textContent='Cargar "'+t.n+'"';$('lrep').reset();$('ld').showModal()}
+function loadTpl(replace){const ops=replace?items().map(([id])=>del('item/'+id)):[];
+ const{out,rep}=replace?{out:loadT.items,rep:0}:addMany(loadT.items);
+ db.write(...ops,...out.map(newItem));$('ld').close();go('lista');info(said(out.length,rep))}
+$('lsum').onclick=()=>loadTpl(false);sure($('lrep'),'Tocá de nuevo para reemplazar',()=>loadTpl(true));$('lno').onclick=()=>$('ld').close();
+$('tn').oninput=()=>{delete $('tgo').dataset.sure;$('tgo').textContent='Guardar plantilla';$('tmsg').textContent=''};
+$('tsave').onsubmit=e=>{e.preventDefault();const n=$('tn').value.trim(),l=items();
+ if(!n){$('tmsg').textContent='Falta el nombre.';return}if(!l.length){$('tmsg').textContent='Tu lista está vacía: no hay nada para guardar.';return}
+ const old=tpls().find(([,t])=>norm(t.n)===norm(n));
+ if(old&&!$('tgo').dataset.sure){$('tgo').dataset.sure=1;$('tgo').textContent='Reemplazar "'+old[1].n+'"';$('tmsg').textContent='Ya hay una plantilla con ese nombre.';return}
+ db.write({t:'set',key:'plantilla/'+(old?old[0]:nid()),data:{n,o:old?.[1].o||Date.now(),items:l.map(([,i])=>({n:i.n,p:i.p??null,c:i.c,l:i.l}))}});
+ $('tn').value='';$('tn').oninput();$('tmsg').textContent='Listo: guardaste "'+n+'" con '+l.length+' productos.'};
+
+// ---------- configuración ----------
+const say=t=>$('cmsg').textContent=t;
+const KIND={c:{list:cats,cfg:'cats',f:'c',sin:SINC},l:{list:places,cfg:'lugares',f:'l',sin:SINL},d:{list:dcats,sin:SINC}};
+function fillCfg(){const l=KIND[$('ck').value].list(),v=$('cs').value;$('cs').replaceChildren(...l.map(x=>new Option(x,x)));if(l.includes(v))$('cs').value=v;$('cdel').reset()}
+document.querySelectorAll('.gear').forEach(b=>{b.innerHTML=pix(GEAR,BLUE);b.onclick=()=>{fillCfg();say('');$('icode').textContent='';$('ca').value=$('cn').value='';pushState();$('cfg').showModal()}});
+$('cclose').onclick=()=>$('cfg').close();$('ck').onchange=fillCfg;$('cs').onchange=()=>$('cdel').reset();
+$('cadd').onclick=()=>{const k=KIND[$('ck').value],n=cap($('ca').value.trim());if(!db?.ready||!n)return say('Escribí un nombre.');
+ if([...k.list(),k.sin].some(x=>norm(x)===norm(n)))return say('"'+n+'" ya existe.');
+ db.write(k.cfg?merge('config/main',{[k.cfg]:[...conf()[k.cfg],n]}):{t:'add',key:'dcat/'+n,data:{n,o:Date.now()}});$('ca').value='';fillCfg();$('cs').value=n;say('Listo: agregaste "'+n+'".')};
+// b vacío = eliminar: los productos pasan a "Sin categoría" o "Sin lugar"
+function change(a,b){const k=KIND[$('ck').value];
+ if(!k.cfg)db.write({t:'cat',key:'dcat/'+a,a,b});
+ else{const to=b||k.sin,ops=[merge('config/main',{[k.cfg]:conf()[k.cfg].map(x=>x===a?b:x).filter(Boolean)})];
+  items().forEach(([id,i])=>{if(i[k.f]===a)ops.push(merge('item/'+id,{[k.f]:to}))});
+  tpls().forEach(([id,t])=>{if(t.items.some(i=>i[k.f]===a))ops.push(merge('plantilla/'+id,{items:t.items.map(i=>i[k.f]===a?{...i,[k.f]:to}:i)}))});
+  const m={};for(const[key,x]of Object.entries(memo())){if(k.f==='l'&&x.last===a)m[key]={...x,last:b};if(k.f==='c'&&x.c?.[a]){const{[a]:n,...rest}=x.c;m[key]={...x,c:b?{...rest,[b]:(rest[b]||0)+n}:rest}}}
+  if(Object.keys(m).length)ops.push(merge('config/memo',m));db.write(...ops)}
+ $('cn').value='';fillCfg()}
+$('cren').onclick=()=>{const k=KIND[$('ck').value],a=$('cs').value,b=cap($('cn').value.trim());if(!db?.ready||!a||!b||a===b)return say('Elegí uno y escribí un nombre distinto.');
+ if([...k.list(),k.sin].some(x=>x!==a&&norm(x)===norm(b)))return say('"'+b+'" ya existe.');change(a,b);say('Listo: "'+a+'" ahora es "'+b+'".')};
+sure($('cdel'),'¿Seguro? Tocá de nuevo',()=>{const a=$('cs').value;if(!db?.ready||!a)return;const sin=KIND[$('ck').value].sin;change(a,'');say('Listo: eliminaste "'+a+'". Sus productos quedaron en "'+sin+'".')});
+$('inew').onclick=async()=>{say('');const{data,error}=await db.sb.from('ml_invitaciones').insert({de:db.uid}).select('codigo').single();
+ if(error)return say('No se pudo crear el código. Revisá la conexión.');$('icode').textContent=data.codigo};
+$('out').onclick=async()=>{if(!db)return;if(navigator.onLine)await pushOff().catch(()=>{});db.signOut()};
+function download(name,type,text){const a=el('a',{href:URL.createObjectURL(new Blob([text],{type})),download:name});document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000)}
+$('exp').onclick=()=>{const q=s=>'"'+String(s??'').replace(/^[=+\-@]/,"'$&").replace(/"/g,'""')+'"',P=p=>p?String(p).replace('.',','):'',R=['Dónde;Producto;Categoría;Lugar;Precio;Estado;Cantidad'];
+ items().forEach(([,i])=>R.push(['Mi lista',q(i.n),q(i.c),q(i.l),P(i.p),['pendiente','comprado','no estaba'][i.st||0],''].join(';')));
+ stock().forEach(([,i])=>R.push(['Despensa',q(i.n),q(i.c),'','','',i.cant].join(';')));
+ tpls().forEach(([,t])=>t.items.forEach(i=>R.push([q('Plantilla: '+t.n),q(i.n),q(i.c),q(i.l),P(i.p),'',''].join(';'))));
+ download('munilist.csv','text/csv;charset=utf-8','\ufeff'+R.join('\n'))};
+$('bak').onclick=()=>download('respaldo-munilist-'+new Date().toLocaleDateString('sv')+'.json','application/json',JSON.stringify({munilist:1,config:conf(),memo:memo(),lista:items().map(x=>x[1]),plantillas:tpls().map(x=>x[1]),despensa:stock().map(x=>x[1])}));
+$('imp').onclick=()=>$('impf').click();
+$('impf').onchange=async()=>{const f=$('impf').files[0];$('impf').value='';if(!f||!db?.ready)return;
+ try{const d=JSON.parse(await f.text());if(!d.munilist||!Array.isArray(d.lista)||!Array.isArray(d.config?.cats)||!Array.isArray(d.config?.lugares))throw 0;
+  const ok=l=>(l||[]).filter(i=>i&&typeof i.n==='string'&&i.n.trim()),clean=i=>({n:i.n.slice(0,80),p:+i.p>0?+i.p:null,c:String(i.c||SINC),l:String(i.l||SINL)});
+  const have=new Set(stock().map(([,i])=>norm(i.n))),ht=new Set(tpls().map(([,t])=>norm(t.n)));
+  db.write(...items().map(([id])=>del('item/'+id)),{t:'merge',key:'config/main',data:{cats:d.config.cats.map(String),lugares:d.config.lugares.map(String)}},...(d.memo&&typeof d.memo==='object'?[merge('config/memo',d.memo)]:[]),
+   ...ok(d.lista).map((i,x)=>{const o=newItem(clean(i),x);o.data.st=[1,2].includes(i.st)?i.st:0;return o}),
+   ...ok(d.plantillas).filter(t=>!ht.has(norm(t.n))&&Array.isArray(t.items)).map((t,x)=>({t:'set',key:'plantilla/'+nid()+x,data:{n:t.n,o:Date.now()+x,items:ok(t.items).map(clean)}})),
+   ...ok(d.despensa).filter(i=>!have.has(norm(i.n))).map((i,x)=>({t:'add',key:'despensa/'+nid()+x,data:{n:i.n.slice(0,80),c:String(i.c||SINC),cant:Math.min(9999,Math.max(0,parseInt(i.cant)||0)),o:Date.now()+x}})));
+  say('Listo: se importó el respaldo.')}catch(e){say('No se pudo importar: ese archivo no es un respaldo de MuniList.')}};
+
+// ---------- avisos al teléfono ----------
+const canPush='serviceWorker'in navigator&&'PushManager'in window&&'Notification'in window;
+const getSub=async()=>{const r=await navigator.serviceWorker.getRegistration();return r?r.pushManager.getSubscription():null};
+const saveSub=s=>{const j=s.toJSON();return db.sb.from('ml_equipos').upsert({endpoint:j.endpoint,user_id:db.uid,p256dh:j.keys.p256dh,auth:j.keys.auth})};
+async function pushState(){const s=canPush?await getSub().catch(()=>null):null,on=!!s&&Notification.permission==='granted';
+ $('pst').textContent=!canPush?'Este navegador no permite avisos. En Android usá Chrome.':on?'Activados: te avisa cuando algo se acaba o queda 1.':Notification.permission==='denied'?'Están bloqueados. Habilitá las notificaciones de esta app en los ajustes del teléfono o del navegador.':'Desactivados.';
+ $('cpush').hidden=!canPush||(!on&&Notification.permission==='denied');$('cpush').textContent=on?'Desactivar avisos':'Activar avisos';$('cpush').dataset.on=on?1:'';$('ptest').hidden=!on;
+ $('pushcard').hidden=!canPush||on||Notification.permission==='denied'||!!pref('sinavisos');return on}
+async function pushOn(){
+ if(await Notification.requestPermission()!=='granted'){await pushState();throw new Error('No diste permiso para los avisos.')}
+ const fail=new Error('No se pudieron activar. Revisá la conexión y probá de nuevo.');
+ const{data,error}=await db.sb.functions.invoke('munilist-avisos',{body:{clave:1}});if(error||!data?.clave)throw fail;
+ const k=Uint8Array.from(atob(data.clave.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
+ const reg=await navigator.serviceWorker.ready;let s;try{s=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:k})}catch(e){console.error(e);throw fail}
+ const r=await saveSub(s);if(r.error){await s.unsubscribe();throw fail}
+ await pushState()}
+async function pushOff(){const s=canPush&&await getSub();if(!s)return;await db.sb.from('ml_equipos').delete().eq('endpoint',s.endpoint);await s.unsubscribe()}
+async function toggle(b,fn,out){b.disabled=true;try{await fn();out('')}catch(e){out(e.message)}b.disabled=false}
+$('pushon').onclick=()=>toggle($('pushon'),pushOn,t=>$('msg').textContent=t);
+$('pushno').onclick=()=>{pref('sinavisos',1);$('pushcard').hidden=true};
+$('cpush').onclick=()=>toggle($('cpush'),async()=>{if($('cpush').dataset.on){await pushOff();pref('sinavisos',1);await pushState()}else await pushOn()},say);
+$('ptest').onclick=async()=>{const{error}=await db.sb.from('ml_avisos').insert({para:db.uid,titulo:'MuniList: aviso de prueba',texto:'Los avisos funcionan en este equipo.'});say(error?'No se pudo mandar. Revisá la conexión.':'Enviado. Tiene que llegar en unos segundos.')};
+
+// ---------- navegación ----------
+const VIEWS={lista:'nl',despensa:'nd',plantillas:'nt'};
+let skip=false;
+function go(to,back){
+ if(to===view)return;
+ if(!back){if(to==='lista'){skip=true;history.back()}else history[view==='lista'?'pushState':'replaceState']({v:to},'')}
+ view=to;if(to==='despensa'){lift();drawStock()}
+ for(const[v,b]of Object.entries(VIEWS)){const on=v===to;$(v).hidden=!on;$(b).classList.toggle('cur',on);on?$(b).setAttribute('aria-current','page'):$(b).removeAttribute('aria-current')}scrollTo(0,0)}
+for(const[v,b]of Object.entries(VIEWS))$(b).onclick=()=>go(v);
+// atrás del teléfono: primero cierra la ventana abierta, después vuelve a la lista
+addEventListener('popstate',()=>{if(skip){skip=false;return}const d=document.querySelector('dialog[open]');if(d){d.close();if(view!=='lista')history.pushState({v:view},'');return}go('lista',true)});
+$('plus').onclick=()=>{if(view==='despensa')return openItem('d');if(view!=='lista')go('lista');if(desk.matches){$('bt').focus();return}openItem('l')};
+document.querySelectorAll('dialog').forEach(d=>d.addEventListener('pointerdown',e=>{if(e.target!==d)return;const r=d.getBoundingClientRect();
+ if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)d.close()}));
+addEventListener('keydown',e=>{if(e.ctrlKey||e.metaKey||e.altKey||document.querySelector('dialog[open]')||!$('gate').hidden||/INPUT|SELECT|TEXTAREA/.test(e.target.tagName))return;
+ if(e.key==='n'||e.key==='N'){e.preventDefault();$('plus').click()}
+ else if('123'.includes(e.key))go(Object.keys(VIEWS)[e.key-1])});
+desk.addEventListener('change',render);
+const MONO={
+nl:['##.#########','##.#########','............','##.#########','##.#########','............','##.#########','##.#########','............','##.#########','##.#########'],
+plus:['.....##.....','....####....','....####....','....####....','.##########.','############','############','.##########.','....####....','....####....','....####....','.....##.....'],
+nd:['.##########.','.##########.','............','.##########.','############','###......###','###......###','###......###','############','############','.##########.'],
+nt:['########....','#......##...','#.####.###..','#........#..','#.######.#.#','#........#.#','#.######.#.#','#........#.#','##########.#','...........#','..##########']};
+for(const[id,m]of Object.entries(MONO)){let d='';m.forEach((r,y)=>[...r].forEach((c,x)=>{if(c==='#')d+='M'+x+' '+y+'h1v1h-1z'}));
+ $(id).querySelector('span').innerHTML='<svg class="pi" viewBox="0 0 '+m[0].length+' '+m.length+'" shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" d="'+d+'"/></svg>'}
+// Agregar queda marcado mientras su ventana está abierta
+{const mark=()=>{const on=$('itd').open&&!ed.id;$('plus').classList.toggle('cur',on);for(const[v,b]of Object.entries(VIEWS))$(b).classList.toggle('cur',!on&&v===view)};
+ new MutationObserver(mark).observe($('itd'),{attributes:true,attributeFilter:['open']})}
+
+// ---------- arranque ----------
+const hide=()=>$('splash').hidden=true;setTimeout(hide,3500);
+(async()=>{
+ db=await connect();if(!db){hide();return}
+ const slow=setTimeout(()=>{if(!db.ready)$('msg').textContent='Está tardando. Revisá la conexión.'},10000);
+ let first=true;
+ db.on(()=>{if(db.ready&&first){first=false;clearTimeout(slow);$('msg').textContent='';lift();setTimeout(hide,300)}render()});
+ if(location.hash==='#despensa'){history.replaceState(null,'','./');go('despensa')}
+ const on=await pushState();if(on)getSub().then(s=>s&&saveSub(s)).catch(()=>{});
+})();
+if('serviceWorker'in navigator){navigator.serviceWorker.register('sw.js').catch(()=>{});
+ navigator.serviceWorker.addEventListener('message',e=>{if(e.data?.ver==='despensa'&&db){document.querySelector('dialog[open]')?.close();go('despensa')}})}

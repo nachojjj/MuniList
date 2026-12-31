@@ -60,16 +60,12 @@ function itemRow(id,i){
   F(el('button',{type:'button',className:'ed',textContent:'✎',ariaLabel:'Editar '+i.n,onclick:()=>openItem('l',id)}),'e'+id))}
 function grouped(list,key,order,sin){const g=new Map([...order,sin].map(k=>[k,[]]));list.forEach(e=>{const k=e[1][key]||sin;(g.get(k)||g.set(k,[]).get(k)).push(e)});return[...g].filter(x=>x[1].length)}
 function drawList(){
- const l=items(),n=s=>l.filter(([,i])=>(i.st||0)===s).length,done=n(1),miss=n(2),left=l.length-done;
- $('total').textContent=!l.length?'–':left?left+(left===1?' producto':' productos'):'¡Listo!';
- $('bar').hidden=!l.length;
- swap($('bar'),[[done,'var(--c6)'],[miss,'var(--c5)']].filter(x=>x[0]).map(([v,c])=>{const i=el('i');i.style.cssText='flex:none;width:'+v/l.length*100+'%;background-color:'+c;return i}));
- $('left').textContent=!l.length?'Todavía no hay productos.':'Tachaste '+done+' de '+l.length+(miss?' · no estaban '+miss:'');
+ const l=items();
  swap($('tabs'),[['c','Por categoría'],['l','Por lugar']].map(([k,t])=>F(el('button',{type:'button',textContent:t,className:by===k?'on':'',ariaPressed:String(by===k),onclick:()=>{by=k;pref('ver',k);drawList()}}),'t'+k)));
  const g=grouped(l,by,by==='c'?cats():places(),by==='c'?SINC:SINL);
  swap($('groups'),g.length?g.map(([k,r])=>{const f=r.filter(([,i])=>i.st!==1).length;return panel('l'+by+k,k,f?'faltan '+f+' de '+r.length:'listo',r.map(([id,i])=>itemRow(id,i)))})
   :[el('div',{className:'card'},el('p',{className:'mut empty',textContent:desk.matches?'Tu lista está vacía. Escribí los productos a la izquierda o cargá una plantilla.':'Tu lista está vacía. Tocá "Agregar" o cargá una plantilla.'}),
-   F(el('button',{type:'button',className:'on',textContent:'Ver mis plantillas',onclick:()=>openTpls('l')}),'vt'))]);
+   F(el('button',{type:'button',className:'on',textContent:'Usar una plantilla',onclick:()=>openTpls('l')}),'vt'))]);
  $('finish').hidden=!l.length;
  for(const[id,list,sin]of[['bc',cats(),SINC],['bl',places(),SINL]]){const v=$(id).value,o=['',...list,sin];if($(id).options.length!==o.length||o.some((x,k)=>$(id).options[k].value!==x)){$(id).replaceChildren(...o.map(x=>new Option(x||'Automático',x)));if(o.includes(v))$(id).value=v}}}
 const add=(id,n)=>db.write({t:'sum',key:'despensa/'+id,n,op:nid()});
@@ -186,36 +182,57 @@ sure($('fall'),'Tocá de nuevo para vaciar',()=>{db.write(...items().map(([id])=
 $('fno').onclick=()=>$('fin').close();
 
 // ---------- plantillas: las de la lista son de cada uno; las del inventario, de los dos ----------
-let tk='l', loadT, tplSig='';
-const TP={l:{all:tpls,key:'plantilla/',src:items,title:'Plantillas de mi lista',save:'Guardar mi lista como plantilla',empty:'Tu lista está vacía: no hay nada para guardar.',ph:'Ej.: Compra semanal',
-  q:'Tu lista ya tiene productos. ¿Qué hacemos con ellos?',keep:'Dejarlos y sumar la plantilla',row:i=>({n:i.n,c:i.c,l:i.l})},
- d:{all:itpls,key:'iplant/',src:stock,title:'Plantillas del inventario',save:'Guardar el inventario como plantilla',empty:'El inventario está vacío: no hay nada para guardar.',ph:'Ej.: Lo básico de casa',
-  q:'El inventario ya tiene productos. Lo que hagas cambia también para la otra persona.',keep:'Dejarlos y sumar los que falten',row:i=>({n:i.n,c:i.c,cant:i.cant})}};
-function openTpls(k){if(!db?.ready)return;tk=k;const t=TP[k];$('tph').textContent=t.title;$('tpl').textContent=t.save;$('tn').placeholder=t.ph;$('tn').value='';$('tn').oninput();tplSig='';drawTpls();$('tpd').showModal();$('tpclose').focus()}
-function drawTpls(){
- const list=TP[tk].all(),sig=tk+JSON.stringify(list);if(sig===tplSig)return;tplSig=sig;
- swap($('tlist'),list.length?list.map(([id,t])=>el('li',{className:'tpl'},el('div',{className:'nm'},el('strong',{textContent:t.n}),el('small',{textContent:t.items.length+(t.items.length===1?' producto':' productos')+': '+t.items.map(i=>i.n+(tk==='d'?' '+i.cant:'')).join(', ')})),
-   F(el('button',{type:'button',className:'on',textContent:'Cargar',ariaLabel:'Cargar '+t.n,onclick:()=>askLoad(t)}),'c'+id),
-   F(sure(el('button',{type:'button',className:'danger',textContent:'Borrar'}),'¿Seguro?',()=>db.write(del(TP[tk].key+id))),'b'+id)))
-  :[el('li',{className:'mut',textContent:'Todavía no hay plantillas guardadas.'})])}
-function askLoad(t){loadT=t;$('tpd').close();const T=TP[tk];if(!T.src().length)return loadTpl(false);
- $('lt').textContent='Cargar "'+t.n+'"';$('lq').textContent=T.q;$('lsum').textContent=T.keep;$('lrep').reset();$('ld').showModal()}
-function loadTpl(replace){let out=loadT.items,rep=0;const list=tk==='l',ops=replace?TP[tk].src().map(([id])=>del((list?'item/':'despensa/')+id)):[];
- if(!replace){if(list)({out,rep}=addMany(out));else{const have=new Set(stock().map(([,i])=>norm(i.n)));out=out.filter(i=>!have.has(norm(i.n)));rep=loadT.items.length-out.length}}
+let tk='l', pickId=null, tplSig='';
+const openAll=new Set(), many=n=>n+(n===1?' producto':' productos');
+const TP={l:{all:tpls,key:'plantilla/',src:items,mine:()=>items().filter(([,i])=>i.st!==1),sub:'De tu lista de compras. Solo las ves vos.',save:'Guardar mi lista',ph:'Ej.: Compra semanal',
+  none:'Guardá la compra que repetís siempre y volvé a cargarla con un toque.',hint:'Agregá productos a la lista y volvé acá para guardarla.',
+  sum:'a mi lista',rep:'Borrar mi lista y usar esta',row:i=>({n:i.n,c:i.c,l:i.l}),side:i=>i.l&&i.l!==SINL?i.l:''},
+ d:{all:itpls,key:'iplant/',src:stock,mine:stock,sub:'Del inventario. Las comparten los dos.',save:'Guardar el inventario',ph:'Ej.: Lo básico de casa',
+  none:'Guardá lo que siempre tiene que haber en casa, con sus cantidades.',hint:'Agregá productos al inventario y volvé acá para guardarlo.',
+  sum:'al inventario',rep:'Reemplazar el inventario de los dos',row:i=>({n:i.n,c:i.c,cant:i.cant}),side:i=>String(i.cant??0)}};
+const missing=t=>{const have=new Set(TP[tk].mine().map(([,i])=>norm(i.n)));return t.items.filter(i=>{const k=norm(i.n);return!have.has(k)&&have.add(k)})};
+function openTpls(k){if(!db?.ready)return;tk=k;pickId=null;openAll.clear();tplSig='';$('tps').textContent=TP[k].sub;$('tn').placeholder=TP[k].ph;saving(false);$('tmsg').textContent='';drawTpls();$('tpd').showModal();$('tpclose').focus()}
+function ticket(id,t){
+ const T=TP[tk],all=openAll.has(id)||t.items.length<=5,shown=all?t.items:t.items.slice(0,4),picking=pickId===id;
+ const e=el('article',{className:'tk'},
+  el('div',{className:'tkh'},el('h3',{textContent:t.n}),el('small',{textContent:many(t.items.length)}),
+   F(trash(t.n,()=>db.write(del(T.key+id))),'b'+id)),
+  el('ul',{},...shown.map(i=>el('li',{},catIcon(i.c),el('span',{textContent:i.n}),el('i',{}),el('small',{textContent:T.side(i)})))));
+ if(!all)e.append(F(el('button',{type:'button',className:'more',textContent:'Ver '+(t.items.length-4)+' más',onclick:()=>{openAll.add(id);drawTpls(1)}}),'m'+id));
+ if(!picking)e.append(F(el('button',{type:'button',className:'on',textContent:'Usar plantilla',ariaLabel:'Usar plantilla '+t.n,onclick:()=>{if(!T.src().length)return loadTpl(t,false);pickId=id;drawTpls(1);$('tlist').querySelector('.sel .tka button:not(:disabled)')?.focus()}}),'u'+id));
+ else{const n=missing(t).length;
+  e.append(el('div',{className:'tka'},
+   F(el('button',{type:'button',className:'on',disabled:!n,textContent:n?'Sumar '+many(n)+' '+T.sum:'Ya tenés todos estos productos',onclick:()=>loadTpl(t,false)}),'s'+id),
+   F(sure(el('button',{type:'button',className:'danger',textContent:T.rep}),'Tocá de nuevo para confirmar',()=>loadTpl(t,true)),'r'+id),
+   F(el('button',{type:'button',className:'more',textContent:'Cancelar',onclick:()=>{pickId=null;drawTpls(1)}}),'x'+id)))}
+ return el('div',{className:'tkw'+(picking?' sel':'')},e)}
+function trash(name,fn){const b=el('button',{type:'button',className:'bin',ariaLabel:'Borrar plantilla '+name});let t;const icon=()=>{delete b.dataset.sure;b.innerHTML=pix(BIN,BLUE)};icon();
+ b.onclick=()=>{if(b.dataset.sure){clearTimeout(t);return fn()}b.dataset.sure=1;b.textContent='¿Borrar?';t=setTimeout(icon,4000)};return b}
+function drawTpls(force){
+ for(const k of['l','d'])$('tc'+k).textContent=TP[k].all().length||'';
+ const T=TP[tk],list=T.all(),n=T.src().length,sig=tk+n+(pickId?missing(list.find(x=>x[0]===pickId)?.[1]||{items:[]}).length:'')+JSON.stringify(list);
+ if(!force&&sig===tplSig)return;tplSig=sig;
+ $('topen').textContent=T.save+' como plantilla';$('topen').className=list.length?'':'on';
+ if(!n&&!$('tsave').hidden)saving(false);$('topen').hidden=!n||!$('tsave').hidden;
+ swap($('tlist'),list.length?list.map(([id,t])=>ticket(id,t)):[el('div',{className:'tkw'},el('div',{className:'tk ghost'},el('p',{textContent:T.none}),el('i',{}),el('i',{}),el('i',{})))]);
+ if(!n&&!list.length)$('tmsg').textContent=T.hint}
+function loadTpl(t,replace){const list=tk==='l',all=TP[tk].src(),out=replace?t.items:missing(t),rep=t.items.length-out.length,ops=replace?all.map(([id])=>del((list?'item/':'despensa/')+id)):[];
  if(list)ops.push(...out.map(newItem));
  else{const cs=db.all('dcat').map(([,c])=>c.n);
   [...new Set(out.map(i=>i.c))].filter(c=>c&&c!==SINC&&!cs.includes(c)).forEach((c,x)=>ops.push({t:'add',key:'dcat/'+c,data:{n:c,o:Date.now()+x}}));
   ops.push(...out.map((i,x)=>({t:'add',key:'despensa/'+nid()+x,data:{n:i.n,c:i.c||SINC,cant:i.cant||0,o:Date.now()+x}})))}
- db.write(...ops);$('ld').close();if(!list){lift();drawStock()}info(said(out.length,rep))}
-$('lsum').onclick=()=>loadTpl(false);sure($('lrep'),'Tocá de nuevo para reemplazar',()=>loadTpl(true));$('lno').onclick=()=>$('ld').close();
+ $('tpd').close();db.write(...ops);if(!list){lift();drawStock()}scrollTo(0,0);info(said(out.length,rep))}
+function saving(on){$('tsave').hidden=!on;$('topen').hidden=on||!TP[tk].src().length;$('tn').value='';resave();if(on)$('tn').focus()}
+const resave=()=>{delete $('tgo').dataset.sure;$('tgo').textContent='Guardar'};
+$('topen').onclick=()=>{$('tmsg').textContent='';saving(true)};$('tcancel').onclick=()=>{saving(false);$('tmsg').textContent='';$('topen').focus()};
 $('tpclose').onclick=()=>$('tpd').close();document.querySelectorAll('[data-tpl]').forEach(b=>b.onclick=()=>openTpls(b.dataset.tpl));
-$('tn').oninput=()=>{delete $('tgo').dataset.sure;$('tgo').textContent='Guardar plantilla';$('tmsg').textContent=''};
+$('tn').oninput=()=>{resave();$('tmsg').textContent=''};
 $('tsave').onsubmit=e=>{e.preventDefault();const T=TP[tk],n=$('tn').value.trim(),l=T.src();
- if(!n){$('tmsg').textContent='Falta el nombre.';return}if(!l.length){$('tmsg').textContent=T.empty;return}
+ if(!n){$('tmsg').textContent='Escribí un nombre para la plantilla.';$('tn').focus();return}if(!l.length)return;
  const old=T.all().find(([,t])=>norm(t.n)===norm(n));
- if(old&&!$('tgo').dataset.sure){$('tgo').dataset.sure=1;$('tgo').textContent='Reemplazar "'+old[1].n+'"';$('tmsg').textContent='Ya hay una plantilla con ese nombre.';return}
- db.write({t:'set',key:T.key+(old?old[0]:nid()),data:{n,o:old?.[1].o||Date.now(),items:l.map(([,i])=>T.row(i))}});
- $('tn').value='';$('tn').oninput();$('tmsg').textContent='Listo: guardaste "'+n+'" con '+l.length+(l.length===1?' producto.':' productos.')};
+ if(old&&!$('tgo').dataset.sure){$('tgo').dataset.sure=1;$('tgo').textContent='Reemplazar';$('tmsg').textContent='Ya existe "'+old[1].n+'". Tocá "Reemplazar" para pisarla.';return}
+ const id=old?old[0]:nid();db.write({t:'set',key:T.key+id,data:{n,o:old?.[1].o||Date.now(),items:l.map(([,i])=>T.row(i))}});
+ saving(false);$('tmsg').textContent='Guardaste "'+n+'" con '+many(l.length)+'.';$('tlist').lastElementChild?.scrollIntoView({block:'nearest'})};
 
 // ---------- configuración ----------
 const say=t=>$('cmsg').textContent=t;
@@ -308,6 +325,7 @@ plus:['.....##.....','....####....','....####....','....####....','.##########.'
 nd:['..##########..','.####.##.####.','#####.##.#####','..............','######..######','######..######','##############','##############','###....#######','###....#######','##############','##############']};
 for(const[id,m]of Object.entries(MONO)){let d='';m.forEach((r,y)=>[...r].forEach((c,x)=>{if(c==='#')d+='M'+x+' '+y+'h1v1h-1z'}));
  $(id).querySelector('span').innerHTML='<svg class="pi" viewBox="0 0 '+m[0].length+' '+m.length+'" shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" d="'+d+'"/></svg>'}
+document.querySelectorAll('.tplrow .ti').forEach(e=>e.innerHTML=pix(TICKET,ORG));
 // Agregar queda marcado mientras su ventana está abierta
 {const mark=()=>{const on=$('itd').open&&!ed.id;$('plus').classList.toggle('cur',on);for(const[v,b]of Object.entries(VIEWS))$(b).classList.toggle('cur',!on&&v===view)};
  new MutationObserver(mark).observe($('itd'),{attributes:true,attributeFilter:['open']})}

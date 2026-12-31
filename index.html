@@ -23,9 +23,8 @@
  <p id="msg" role="status"></p>
  <main class="view" id="lista">
  <div class="col">
-  <div class="top"><h1>Mi lista</h1><button class="gear" aria-label="Configuración"></button></div>
-  <div class="card hero"><span class="mut">[FALTAN]</span><span class="mut sync" role="status" hidden></span><b class="tot" id="total">–</b><div class="px stack" id="bar" aria-hidden="true"></div><span class="mut" id="left"></span></div>
-  <button type="button" class="tb" data-tpl="l">Plantillas de mi lista</button>
+  <div class="top"><h1>Lista de compras</h1><button class="gear" aria-label="Configuración"></button></div>
+  <p class="sync" role="status" hidden></p>
   <form class="card" id="bulk">
    <h2 class="dot">Agregar varios</h2>
    <label>Un producto por renglón<textarea id="bt" placeholder="Leche&#10;Fideos&#10;Lavandina" spellcheck="false"></textarea></label>
@@ -42,17 +41,19 @@
   <p class="mut hint touch">Tocá para tachar. Mantené apretado si no estaba.</p>
   <p class="mut hint mouse">Clic para tachar. "No estaba" lo deja pendiente en naranja.</p>
   <button id="finish" class="on" hidden>Terminar compra</button>
+  <button type="button" class="tplrow" data-tpl="l"><span class="ti"></span><span class="t">Plantillas</span><small id="tcl"></small></button>
  </div>
  </main>
  <main class="view" id="despensa" hidden>
  <div class="col">
   <div class="top"><h1>Inventario</h1><button class="gear" aria-label="Configuración"></button></div>
   <div class="card hero" id="dhero"><span class="mut">[SE ACABARON]</span><span class="mut sync" role="status" hidden></span><b class="tot" id="zeros">–</b><span class="mut" id="zlist"></span></div>
-  <button type="button" class="tb" data-tpl="d">Plantillas del inventario</button>
   <p class="info" role="status" hidden></p>
   <div class="card" id="pushcard" hidden><p>Activá los avisos para enterarte cuando se acaba algo.</p><div class="two"><button class="on" id="pushon">Activar avisos</button><button id="pushno">Ahora no</button></div></div>
  </div>
- <div class="col" id="dgroups"></div>
+ <div class="col"><div class="col" id="dgroups"></div>
+  <button type="button" class="tplrow" data-tpl="d"><span class="ti"></span><span class="t">Plantillas</span><small id="tcd"></small></button>
+ </div>
  </main>
 </div>
 <nav>
@@ -81,17 +82,13 @@
  <button id="fall" class="danger">Vaciar toda la lista</button>
  <button id="fno">Cancelar</button>
 </div></dialog>
-<dialog id="tpd" aria-labelledby="tph"><div class="form">
- <h2 class="dot" id="tph"></h2><ul id="tlist"></ul>
- <form class="form" id="tsave"><label><span id="tpl"></span><input id="tn" maxlength="40"></label><button class="on" id="tgo">Guardar plantilla</button><p class="mut" id="tmsg" role="status"></p></form>
- <button type="button" id="tpclose">Cerrar</button>
-</div></dialog>
-<dialog id="ld" aria-label="Cargar plantilla"><div class="form">
- <h2 class="dot" id="lt"></h2><p id="lq" style="margin:0"></p>
- <button class="on" id="lsum">Dejarlos y sumar la plantilla</button>
- <button id="lrep" class="danger">Borrarlos y usar solo la plantilla</button>
- <button id="lno">Cancelar</button>
-</div></dialog>
+<dialog id="tpd" class="sheet" aria-labelledby="tph">
+ <header><div><h2 class="dot" id="tph">Plantillas</h2><p class="mut" id="tps"></p></div><button type="button" id="tpclose" aria-label="Cerrar">✕</button></header>
+ <div id="tlist"></div>
+ <footer><button type="button" id="topen"></button>
+  <form id="tsave" hidden><label>Nombre de la plantilla<input id="tn" maxlength="40" enterkeyhint="done"></label><div class="two"><button class="on" id="tgo">Guardar</button><button type="button" id="tcancel">Cancelar</button></div></form>
+  <p id="tmsg" role="status"></p></footer>
+</dialog>
 <dialog id="cfg" aria-label="Configuración"><div class="form">
  <h2>Avisos en este equipo</h2><p class="mut" id="pst" style="margin:0"></p>
  <button type="button" class="on" id="cpush">Activar avisos</button><button type="button" id="ptest" hidden>Mandarme un aviso de prueba</button>

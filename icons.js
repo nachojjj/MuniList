@@ -30,6 +30,11 @@ const JAR=['..kkkkkkkk..','..klllllmk..','..kkkkkkkk..','.klllmmmmdk.','klllmmmm
 const WARN=['.....kk.....','....kllk....','....klmk....','...klkkmk...','...klkkmk...','..kllkkmmk..','..klmkkmdk..','.kllmmmmmdk.','.klmmkkmmdk.','kddddddddddk','kkkkkkkkkkkk'];
 const TICKET=['kkkkkkkkkk','klllllllmk','klkkkklkmk','klllllllmk','klkkklkkmk','klllllllmk','klkkkklkmk','klllllllmk','kmmmmmmmmk','kkmkkmkkmk','.k..k..k.k'];
 const BIN=['....kkkk....','.kkkkkkkkkk.','.kllllllllk.','.kkkkkkkkkk.','..klmlmlmk..','..klklklkk..','..klklklkk..','..klklklkk..','..klklklkk..','..kmmmmmmk..','..kkkkkkkk..'];
+const BELL=['.....kk.....','....kllk....','...klmmmk...','..klmmmmmk..','..klmmmmmk..','..klmmmmdk..','..klmmmmdk..','.klmmmmmddk.','kllmmmmmmddk','kkkkkkkkkkkk','....kddk....','.....kk.....'];
+const DOWN=['....kkkk....','....kmmk....','....kmmk....','.kkkkmmkkkk.','..kmmmmmmk..','...kmmmmk...','....kmmk....','k....kk....k','kk........kk','kmkkkkkkkkmk','kkkkkkkkkkkk'];
+const UP=['.....kk.....','....kmmk....','...kmmmmk...','..kmmmmmmk..','.kkkkmmkkkk.','....kmmk....','....kmmk....','k...kkkk...k','kk........kk','kmkkkkkkkkmk','kkkkkkkkkkkk'];
+const EXIT=['kkkkkkkk....','kmmmmmmk....','kmmmmmmk.k..','kmmmmmmk.kk.','kmmmkkkkkkkk','kmmmkkkkkkkk','kmmmmmmk.kk.','kmmmmmmk.k..','kmmmmmmk....','kkkkkkkk....'];
+const PIN=['...kkkkkk...','..kllmmmmk..','.klmmkkmmdk.','.klmkllkmdk.','.klmkllkmdk.','.klmmkkmmdk.','..kmmmmmdk..','...kmmmdk...','....kmdk....','.....kk.....'];
 const CATS=[[/pimpollo/,BAG,PUR],[/no estaba/,TAG,ORG],[/limpieza|lavander/,SPRAY,TEAL],[/carrefour|super|coto|disco|jumbo|dia\b|chino|mercado/,CART,BLUE],[/carnic|pollo|carne/,MEAT,RED],[/fiambr|queso|lacteo|heladera/,CHEESE,ORG],[/verdul|fruta|comida|alimento|almacen/,APPLE,GREEN],[/pigmento/,DROP,PINK],[/higiene|perfum|belleza|cuidado/,DROP,PINK],[/bebida|vino/,GLASS,PUR],[/farmacia|salud/,HEALTH,RED],[/hogar|casa|ferret/,HOME,BLUE],[/perro|mascota|gato/,PAW,BRN],[/panader/,BURGER,BRN]];
 function look(name){const n=String(name).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
  if(n==='sin categoria'||n==='sin lugar')return[TAG,GRY];

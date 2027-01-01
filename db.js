@@ -36,7 +36,9 @@ function makeStore(sb,uid){
  const BK='base:'+uid, QK='pend:'+uid;
  let base=load(BK,{}), queue=load(QK,[]), view={}, synced=false, sending=false, last=0, touched=null;
  const subs=new Set(), msg=t=>document.getElementById('msg').textContent=t;
- const note=()=>document.querySelectorAll('.sync').forEach(s=>{s.hidden=!queue.length;s.textContent=queue.length?'Sin sincronizar: se envía al volver la conexión':''});
+ let slow=0;const note=()=>{const s=document.getElementById('sync');
+  if(!queue.length){clearTimeout(slow);slow=0;s.hidden=true;return}
+  if(!slow)slow=setTimeout(()=>{s.textContent=navigator.onLine?'Guardando tus cambios…':'Sin conexión. Tus cambios se envían cuando vuelva.';s.hidden=false},4000)};
  function apply(m,op){const k=op.key,cur=m[k];
   if(op.t==='merge'){if(cur)m[k]={...cur,d:{...cur.d,...op.data}}}
   else if(op.t==='set')m[k]={...cur,d:op.data};

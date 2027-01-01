@@ -8,7 +8,7 @@ const cap=s=>s.charAt(0).toUpperCase()+s.slice(1);
 const nid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 function el(t,props,...kids){const e=Object.assign(document.createElement(t),props);e.append(...kids);return e}
 // redibuja sin perder el foco del teclado (data-f identifica cada control)
-function swap(box,nodes){const f=box.contains(document.activeElement)&&document.activeElement.dataset.f;box.replaceChildren(...nodes);if(f)[...box.querySelectorAll('[data-f]')].find(n=>n.dataset.f===f)?.focus()}
+function swap(box,nodes){const sl=box.scrollLeft;const f=box.contains(document.activeElement)&&document.activeElement.dataset.f;box.replaceChildren(...nodes);if(sl)box.scrollLeft=sl;if(f)[...box.querySelectorAll('[data-f]')].find(n=>n.dataset.f===f)?.focus()}
 const F=(e,f)=>{e.dataset.f=f;return e};
 // un botón que borra pide un segundo toque
 function sure(b,text,fn){let t;const base=b.textContent,off=()=>{clearTimeout(t);delete b.dataset.sure;b.textContent=base};
@@ -41,6 +41,8 @@ function panel(key,name,rows){
  d.append(s,el('ul',{},...rows));return d}
 const setSt=(id,st)=>db.write(merge('item/'+id,{st}));
 let holding=false;
+// mientras hay un dedo o el mouse apoyado no se redibuja: si no, un toque rápido se pierde
+addEventListener('pointerdown',()=>holding=true,true);for(const e of['pointerup','pointercancel'])addEventListener(e,()=>setTimeout(()=>holding=false),true);
 function itemRow(id,i){
  const o=by==='c'?i.l:i.c, other=o===SINC||o===SINL?'':o, st=i.st||0;
  const b=F(el('button',{type:'button',className:'nm'},el('span',{className:'box',textContent:st===1?'✓':st===2?'!':'',ariaHidden:'true'}),
@@ -59,8 +61,9 @@ function itemRow(id,i){
   F(el('button',{type:'button',className:'no',textContent:st===2?'Quitar marca':'No estaba',onclick:()=>setSt(id,st===2?0:2)}),'n'+id),
   F(el('button',{type:'button',className:'ed',textContent:'✎',ariaLabel:'Editar '+i.n,onclick:()=>openItem('l',id)}),'e'+id))}
 function grouped(list,key,order,sin){const g=new Map([sin,...order].map(k=>[k,[]]));list.forEach(e=>{const k=e[1][key]||sin;(g.get(k)||g.set(k,[]).get(k)).push(e)});return[...g].filter(x=>x[1].length)}
+let listSig='',stockSig='';
 function drawList(){
- const l=items();
+ const l=items(),sig=JSON.stringify([l,by,conf(),desk.matches]);if(sig===listSig)return;listSig=sig;
  swap($('tabs'),[['c','Por categoría'],['l','Por lugar']].map(([k,t])=>F(el('button',{type:'button',textContent:t,className:by===k?'on':'',ariaPressed:String(by===k),onclick:()=>{by=k;pref('ver',k);drawList()}}),'t'+k)));
  const g=grouped(l,by,by==='c'?cats():places(),by==='c'?SINC:SINL);
  swap($('groups'),g.length?g.map(([k,r])=>panel('l'+by+k,k,r.map(([id,i])=>itemRow(id,i))))
@@ -78,7 +81,7 @@ function stockRow(id,i){
 // lo agotado sube al entrar a la sección, no mientras se toca: así los botones no se corren bajo el dedo
 const lift=()=>zeroTop=new Set(stock().filter(([,i])=>!i.cant).map(([id])=>id));
 function drawStock(){
- const s=stock();
+ const s=stock(),sig=JSON.stringify([s,dcats(),[...zeroTop]]);if(sig===stockSig)return;stockSig=sig;
  const sorted=[...s].sort((a,b)=>zeroTop.has(b[0])-zeroTop.has(a[0])||a[1].n.localeCompare(b[1].n,'es'));
  const g=grouped(sorted,'c',dcats(),SINC);
  swap($('dgroups'),g.length?g.map(([k,r])=>panel('d'+k,k,r.map(([id,i])=>stockRow(id,i))))
@@ -86,7 +89,7 @@ function drawStock(){
 let queued=false;
 function render(){
  // si hay un dedo apoyado se espera: redibujar cortaría el "mantener apretado"
- if(holding){if(!queued){queued=true;setTimeout(()=>{queued=false;render()},120)}return}
+ if(holding){if(!queued){queued=true;setTimeout(()=>{queued=false;render()},60)}return}
  drawList();drawStock();drawTpls()}
 let infoT;const info=t=>{const P=document.querySelectorAll('.info');P.forEach(p=>{p.textContent=t;p.hidden=false});clearTimeout(infoT);infoT=setTimeout(()=>P.forEach(p=>p.hidden=true),6000)};
 
@@ -102,6 +105,8 @@ function chips(){
  if(ed.kind!=='l')return;
  chipSet('lc',places(),ed.l,v=>{ed.l=v;ed.touchedL=1},'lnew');
  swap($('sc'),['Pendiente','Comprado','No estaba'].map((t,x)=>F(el('button',{type:'button',textContent:t,className:ed.st===x?'on':'',ariaPressed:String(ed.st===x),onclick:()=>{ed.st=x;chips()}}),t)))}
+// en el teléfono las opciones van en una fila que se desliza: la elegida tiene que verse
+const reveal=()=>['cc','lc'].forEach(b=>$(b).querySelector('.on')?.scrollIntoView({block:'nearest',inline:'nearest'}));
 function openItem(kind,id){
  if(!db?.ready){$('msg').textContent='Todavía no se cargaron los datos.';return}
  const i=id?db.get((kind==='l'?'item/':'despensa/')+id):null;if(id&&!i)return;
@@ -111,13 +116,13 @@ function openItem(kind,id){
  $('lw').hidden=!list;$('qw').hidden=list;$('sw').hidden=!list||!id;
  $('cnew').hidden=$('lnew').hidden=true;$('cnew').value=$('lnew').value='';$('sug').hidden=true;$('err').textContent=$('added').textContent='';
  $('isave').textContent=id?'Guardar':'Añadir';$('icancel').textContent=id?'Cancelar':'Listo';$('idel').hidden=!id;$('idel').reset();
- chips();$('itd').showModal();if(!id)$('n').focus();else $('isave').focus()}
+ chips();$('itd').showModal();reveal();if(!id)$('n').focus();else $('isave').focus()}
 function suggest(){const q=norm($('n').value);
  sugs=q&&ed.kind==='l'&&!ed.id?Object.entries(memo()).filter(([k,m])=>m.x>=3&&k.includes(q)&&k!==q).sort((a,b)=>b[0].startsWith(q)-a[0].startsWith(q)||b[1].x-a[1].x).slice(0,5).map(e=>e[1]):[];
  $('sug').hidden=!sugs.length;
  $('sug').replaceChildren(...sugs.map((m,x)=>el('button',{type:'button',className:x===sel?'sel':'',onpointerdown:e=>{e.preventDefault();pick(m)}},el('span',{textContent:m.n}))))}
 function recall(){if(ed.kind!=='l'||ed.id)return;const k=known($('n').value);
- if(!k)return; if(!ed.touched)ed.c=k.ask?'':k.cat;if(!ed.touchedL)ed.l=k.place}
+ if(!k)return; if(!ed.touched)ed.c=k.ask?'':k.cat;if(!ed.touchedL)ed.l=k.place;setTimeout(reveal)}
 function pick(m){$('n').value=m.n;sugs=[];$('sug').hidden=true;recall();chips();$('n').focus()}
 $('n').oninput=()=>{sel=0;recall();suggest();chips()};
 $('n').onkeydown=e=>{if($('sug').hidden)return;
@@ -126,6 +131,9 @@ $('n').onkeydown=e=>{if($('sug').hidden)return;
  else if(e.key==='Tab'){pick(sugs[sel]);e.preventDefault()}
  else if(e.key==='Escape'){$('sug').hidden=true;e.preventDefault()}};
 $('n').onblur=()=>setTimeout(()=>{if(document.activeElement!==$('n'))$('sug').hidden=true},180);
+for(const[b,n]of[['qm',-1],['qp',1]])$(b).onclick=()=>$('q').value=Math.min(9999,Math.max(0,(parseInt($('q').value)||0)+n));
+$('itd').addEventListener('mousedown',e=>{if(e.target.closest('button'))e.preventDefault()});
+$('q').onfocus=()=>$('q').select();
 $('q').oninput=()=>$('q').value=$('q').value.replace(/\D/g,'');
 $('itf').onsubmit=e=>{e.preventDefault();$('err').textContent='';
  const n=cap($('n').value.trim().replace(/\s+/g,' ')),list=ed.kind==='l',ops=[];
@@ -204,7 +212,7 @@ function ticket(id,t){
    F(sure(el('button',{type:'button',className:'danger',textContent:T.rep}),'Tocá de nuevo para confirmar',()=>loadTpl(t,true)),'r'+id),
    F(el('button',{type:'button',className:'more',textContent:'Cancelar',onclick:()=>{pickId=null;drawTpls(1)}}),'x'+id)))}
  return el('div',{className:'tkw'+(picking?' sel':'')},e)}
-function trash(name,fn){const b=el('button',{type:'button',className:'bin',ariaLabel:'Borrar plantilla '+name});let t;const icon=()=>{delete b.dataset.sure;b.innerHTML=pix(BIN,BLUE)};icon();
+function trash(name,fn,verb='Borrar plantilla '){const b=el('button',{type:'button',className:'bin',ariaLabel:verb+name});let t;const icon=()=>{delete b.dataset.sure;b.innerHTML=pix(BIN,BLUE)};icon();
  b.onclick=()=>{if(b.dataset.sure){clearTimeout(t);return fn()}b.dataset.sure=1;b.textContent='¿Borrar?';t=setTimeout(icon,4000)};return b}
 function drawTpls(force){
  for(const k of['l','d'])$('tc'+k).textContent=TP[k].all().length||'';
@@ -234,27 +242,36 @@ $('tsave').onsubmit=e=>{e.preventDefault();const T=TP[tk],n=$('tn').value.trim()
 
 // ---------- configuración ----------
 const say=t=>$('cmsg').textContent=t;
-const KIND={c:{list:cats,cfg:'cats',f:'c',sin:SINC},l:{list:places,cfg:'lugares',f:'l',sin:SINL},d:{list:dcats,sin:SINC}};
-function fillCfg(){const l=KIND[$('ck').value].list(),v=$('cs').value;$('cs').replaceChildren(...l.map(x=>new Option(x,x)));if(l.includes(v))$('cs').value=v;$('cdel').reset()}
-document.querySelectorAll('.gear').forEach(b=>{b.innerHTML=pix(GEAR,BLUE);b.onclick=()=>{fillCfg();say('');$('icode').textContent='';$('ca').value=$('cn').value='';pushState();$('cfg').showModal()}});
-$('cclose').onclick=()=>$('cfg').close();$('ck').onchange=fillCfg;$('cs').onchange=()=>$('cdel').reset();
-$('cadd').onclick=()=>{const k=KIND[$('ck').value],n=cap($('ca').value.trim());if(!db?.ready||!n)return say('Escribí un nombre.');
+const KIND={c:{list:cats,cfg:'cats',f:'c',sin:SINC,t:'Categorías de la lista',add:'Categoría nueva',ic:TAG,co:ORG},l:{list:places,cfg:'lugares',f:'l',sin:SINL,t:'Lugares de compra',add:'Lugar nuevo',ic:PIN,co:RED},d:{list:dcats,sin:SINC,t:'Categorías del inventario',add:'Categoría nueva',ic:JAR,co:TEAL}};
+let ck='';
+const face=(b,m,c)=>b.querySelector('.ri').innerHTML=pix(m,c);
+face($('exp'),BARS,GREEN);face($('bak'),DOWN,BLUE);face($('imp'),UP,BLUE);face($('out'),EXIT,RED);
+// dos pantallas: el menú y, adentro, la lista que se edita
+function page(k){ck=k;say('');const K=KIND[k];$('cmain').hidden=!!k;$('csub').hidden=$('cback').hidden=!k;$('cfh').textContent=K?K.t:'Configuración';
+ if(K){$('ca').value='';$('ca').placeholder=K.add;$('ca').ariaLabel=K.add;$('chelp').textContent='Tocá un nombre para cambiarlo. Si borrás uno, sus productos pasan a "'+K.sin+'".';fillCfg()}
+ else $('korg').replaceChildren(...Object.entries(KIND).map(([key,x])=>{const b=el('button',{type:'button',onclick:()=>{page(key);$('cback').focus()}},el('span',{className:'ri'}),el('span',{},x.t,el('small',{textContent:x.list().join(', ')||'Ninguna todavía'})),el('i',{className:'go',textContent:'›'}));face(b,x.ic,x.co);return b}))}
+function fillCfg(){if(!ck)return;const K=KIND[ck];
+ $('clist').replaceChildren(...K.list().map(a=>{const inp=el('input',{value:a,maxLength:40,ariaLabel:'Cambiar nombre: '+a,enterKeyHint:'done'});
+  inp.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();inp.blur()}else if(e.key==='Escape'){e.preventDefault();e.stopPropagation();inp.value=a;inp.blur()}};
+  inp.onblur=()=>{const b=cap(inp.value.trim());if(!b||b===a){inp.value=a;return}
+   if([...K.list(),K.sin].some(x=>x!==a&&norm(x)===norm(b))){inp.value=a;return say('"'+b+'" ya existe.')}
+   change(a,b);say('"'+a+'" ahora es "'+b+'".')};
+  return el('li',{},catIcon(a),inp,trash(a,()=>{change(a,'');say('Borraste "'+a+'".')},'Borrar '))}))}
+document.querySelectorAll('.gear').forEach(b=>{b.innerHTML=pix(GEAR,BLUE);b.onclick=()=>{page('');$('cfg').showModal();$('cclose').focus()}});
+$('cclose').onclick=()=>$('cfg').close();$('cback').onclick=()=>{const k=ck;page('');$('korg').children[Object.keys(KIND).indexOf(k)]?.focus()};
+$('cfg').addEventListener('cancel',e=>{if(ck){e.preventDefault();$('cback').click()}});
+$('caf').onsubmit=e=>{e.preventDefault();const k=KIND[ck],n=cap($('ca').value.trim());if(!db?.ready||!n)return say('Escribí un nombre.');
  if([...k.list(),k.sin].some(x=>norm(x)===norm(n)))return say('"'+n+'" ya existe.');
- db.write(k.cfg?merge('config/main',{[k.cfg]:[...conf()[k.cfg],n]}):{t:'add',key:'dcat/'+n,data:{n,o:Date.now()}});$('ca').value='';fillCfg();$('cs').value=n;say('Listo: agregaste "'+n+'".')};
+ db.write(k.cfg?merge('config/main',{[k.cfg]:[...conf()[k.cfg],n]}):{t:'add',key:'dcat/'+n,data:{n,o:Date.now()}});$('ca').value='';fillCfg();say('Agregaste "'+n+'".')};
 // b vacío = eliminar: los productos pasan a "Sin categoría" o "Sin lugar"
-function change(a,b){const k=KIND[$('ck').value];
+function change(a,b){const k=KIND[ck];
  if(!k.cfg)db.write({t:'cat',key:'dcat/'+a,a,b},...itpls().filter(([,t])=>t.items.some(i=>i.c===a)).map(([id,t])=>({t:'set',key:'iplant/'+id,data:{...t,items:t.items.map(i=>i.c===a?{...i,c:b||SINC}:i)}})));
  else{const to=b||k.sin,ops=[merge('config/main',{[k.cfg]:conf()[k.cfg].map(x=>x===a?b:x).filter(Boolean)})];
   items().forEach(([id,i])=>{if(i[k.f]===a)ops.push(merge('item/'+id,{[k.f]:to}))});
   tpls().forEach(([id,t])=>{if(t.items.some(i=>i[k.f]===a))ops.push(merge('plantilla/'+id,{items:t.items.map(i=>i[k.f]===a?{...i,[k.f]:to}:i)}))});
   const m={};for(const[key,x]of Object.entries(memo())){if(k.f==='l'&&x.last===a)m[key]={...x,last:b};if(k.f==='c'&&x.c?.[a]){const{[a]:n,...rest}=x.c;m[key]={...x,c:b?{...rest,[b]:(rest[b]||0)+n}:rest}}}
   if(Object.keys(m).length)ops.push(merge('config/memo',m));db.write(...ops)}
- $('cn').value='';fillCfg()}
-$('cren').onclick=()=>{const k=KIND[$('ck').value],a=$('cs').value,b=cap($('cn').value.trim());if(!db?.ready||!a||!b||a===b)return say('Elegí uno y escribí un nombre distinto.');
- if([...k.list(),k.sin].some(x=>x!==a&&norm(x)===norm(b)))return say('"'+b+'" ya existe.');change(a,b);say('Listo: "'+a+'" ahora es "'+b+'".')};
-sure($('cdel'),'¿Seguro? Tocá de nuevo',()=>{const a=$('cs').value;if(!db?.ready||!a)return;const sin=KIND[$('ck').value].sin;change(a,'');say('Listo: eliminaste "'+a+'". Sus productos quedaron en "'+sin+'".')});
-$('inew').onclick=async()=>{say('');const{data,error}=await db.sb.from('ml_invitaciones').insert({de:db.uid}).select('codigo').single();
- if(error)return say('No se pudo crear el código. Revisá la conexión.');$('icode').textContent=data.codigo};
+ fillCfg()}
 $('out').onclick=async()=>{if(!db)return;if(navigator.onLine)await pushOff().catch(()=>{});db.signOut()};
 function download(name,type,text){const a=el('a',{href:URL.createObjectURL(new Blob([text],{type})),download:name});document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000)}
 $('exp').onclick=()=>{const q=s=>'"'+String(s??'').replace(/^[=+\-@]/,"'$&").replace(/"/g,'""')+'"',R=['Dónde;Producto;Categoría;Lugar;Estado;Cantidad'];
@@ -280,10 +297,14 @@ $('impf').onchange=async()=>{const f=$('impf').files[0];$('impf').value='';if(!f
 const canPush='serviceWorker'in navigator&&'PushManager'in window&&'Notification'in window;
 const getSub=async()=>{const r=await navigator.serviceWorker.getRegistration();return r?r.pushManager.getSubscription():null};
 const saveSub=s=>{const j=s.toJSON();return db.sb.from('ml_equipos').upsert({endpoint:j.endpoint,user_id:db.uid,p256dh:j.keys.p256dh,auth:j.keys.auth})};
-async function pushState(){const s=canPush?await getSub().catch(()=>null):null,on=!!s&&Notification.permission==='granted';
- $('pst').textContent=!canPush?'Este navegador no permite avisos. En Android usá Chrome.':on?'Activados: te avisa cuando algo se acaba o queda 1.':Notification.permission==='denied'?'Están bloqueados. Habilitá las notificaciones de esta app en los ajustes del teléfono o del navegador.':'Desactivados.';
- $('cpush').hidden=!canPush||(!on&&Notification.permission==='denied');$('cpush').textContent=on?'Desactivar avisos':'Activar avisos';$('cpush').dataset.on=on?1:'';$('ptest').hidden=!on;
+const psay=t=>$('pmsg').textContent=t;
+async function pushState(){const s=canPush?await getSub().catch(()=>null):null,ok=canPush&&Notification.permission!=='denied',on=!!s&&Notification.permission==='granted';
+ $('cpush').ariaChecked=String(on);$('cpush').disabled=!ok&&!on;$('ptest').hidden=!on;
+ $('pst').textContent=!canPush?'Este navegador no permite avisos. En Android usá Chrome.':!ok?'Están bloqueados. Habilitá las notificaciones de MuniList en los ajustes del teléfono o del navegador.':'';
+ document.querySelectorAll('.bell').forEach(b=>{b.innerHTML=pix(BELL,on?ORG:GRY);b.classList.toggle('off',!on);b.ariaLabel='Avisos: '+(on?'activados':'desactivados')});
  return on}
+document.querySelectorAll('.bell').forEach(b=>{b.innerHTML=pix(BELL,GRY);b.onclick=()=>{if(!db)return;psay('');pushState();$('pd').showModal();$('cpush').focus()}});
+$('pclose').onclick=()=>$('pd').close();
 async function pushOn(){
  if(await Notification.requestPermission()!=='granted'){await pushState();throw new Error('No diste permiso para los avisos.')}
  const fail=new Error('No se pudieron activar. Revisá la conexión y probá de nuevo.');
@@ -293,9 +314,9 @@ async function pushOn(){
  const r=await saveSub(s);if(r.error){await s.unsubscribe();throw fail}
  await pushState()}
 async function pushOff(){const s=canPush&&await getSub();if(!s)return;await db.sb.from('ml_equipos').delete().eq('endpoint',s.endpoint);await s.unsubscribe()}
-async function toggle(b,fn,out){b.disabled=true;try{await fn();out('')}catch(e){out(e.message)}b.disabled=false}
-$('cpush').onclick=()=>toggle($('cpush'),async()=>{if($('cpush').dataset.on){await pushOff();await pushState()}else await pushOn()},say);
-$('ptest').onclick=async()=>{const{error}=await db.sb.from('ml_avisos').insert({para:db.uid,titulo:'MuniList: aviso de prueba',texto:'Los avisos funcionan en este equipo.'});say(error?'No se pudo mandar. Revisá la conexión.':'Enviado. Tiene que llegar en unos segundos.')};
+async function toggle(b,fn,out){b.disabled=true;out('Un momento…');let t='';try{await fn()}catch(e){t=e.message}b.disabled=false;await pushState();out(t)}
+$('cpush').onclick=()=>toggle($('cpush'),async()=>{if($('cpush').ariaChecked==='true'){await pushOff();await pushState()}else await pushOn()},psay);
+$('ptest').onclick=async()=>{const{error}=await db.sb.from('ml_avisos').insert({para:db.uid,titulo:'MuniList: aviso de prueba',texto:'Los avisos funcionan en este equipo.'});psay(error?'No se pudo mandar. Revisá la conexión.':'Enviado. Tiene que llegar en unos segundos.')};
 
 // ---------- navegación ----------
 const VIEWS={lista:'nl',despensa:'nd'};

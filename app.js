@@ -215,7 +215,9 @@ function ticket(id,t){
 function trash(name,fn,verb='Borrar plantilla '){const b=el('button',{type:'button',className:'bin',ariaLabel:verb+name});let t;const icon=()=>{delete b.dataset.sure;b.innerHTML=pix(BIN,BLUE)};icon();
  b.onclick=()=>{if(b.dataset.sure){clearTimeout(t);return fn()}b.dataset.sure=1;b.textContent='¿Borrar?';t=setTimeout(icon,4000)};return b}
 function drawTpls(force){
- for(const k of['l','d'])$('tc'+k).textContent=TP[k].all().length||'';
+ for(const k of['l','d'])$('tc'+k).textContent=TP[k].all().map(([,t])=>t.n).join(', ')||(k==='l'?'Guardá esta lista para repetirla':'Guardá lo que siempre tenés en casa');
+ // con la lista vacía ya hay un botón grande para usar una plantilla
+ document.querySelector('[data-tpl=l]').hidden=!items().length;
  const T=TP[tk],list=T.all(),n=T.src().length,sig=tk+n+(pickId?missing(list.find(x=>x[0]===pickId)?.[1]||{items:[]}).length:'')+JSON.stringify(list);
  if(!force&&sig===tplSig)return;tplSig=sig;
  $('topen').textContent=T.save+' como plantilla';$('topen').className=list.length?'':'on';

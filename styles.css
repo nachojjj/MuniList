@@ -161,11 +161,11 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 .st.zero .nm{font-weight:700}.st.zero output{font-size:28px}
 .hero::after{background-image:conic-gradient(var(--acc) 25%,#0000 0 50%,var(--acc) 0 75%,#0000 0)}
 .brand img,#splash img{background:var(--lime);border-radius:12px;padding:3px}#splash img{border-radius:28px;padding:10px}
-/* plantillas: acceso discreto al pie de cada sección */
-.tplrow{display:flex;align-items:center;gap:10px;width:100%;min-height:46px;margin-top:10px;padding:6px 4px;background:none;border:0;border-top:1.5px dashed var(--acc);border-radius:0;box-shadow:none;color:var(--mut);font-weight:400;text-align:left}
-.tplrow .pi{width:18px;height:20px}.tplrow .t{text-decoration:underline;text-underline-offset:4px;text-decoration-color:var(--acc)}
-.tplrow small:not(:empty){background:var(--card);color:var(--fg);border-radius:5px;padding:2px 8px;font-size:12px}
-.tplrow:hover{color:var(--fg)}
+/* plantillas: fila al pie de cada sección, igual a las de configuración */
+.tplrow{display:flex;align-items:center;gap:12px;width:100%;min-height:60px;margin-top:8px;padding:8px 14px 10px 10px;border-radius:10px;text-align:left}
+.tplrow .ti{display:grid;place-items:center;width:42px;height:42px;flex:none;border-radius:7px;background:var(--low)}.tplrow .pi{width:22px;height:24px}
+.tplrow .t{flex:1;min-width:0}.tplrow small{display:block;color:var(--mut);font-weight:400;font-size:12px;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tplrow:hover{background:var(--soft)}
 /* hoja de plantillas */
 .sheet{padding:0;width:min(440px,100vw)}
 .sheet[open]{display:flex;flex-direction:column}
@@ -278,7 +278,6 @@ input[type=checkbox]{accent-color:var(--acc)}
  dialog{width:min(560px,94vw)}
  .sheet{width:min(780px,90vw)}#tlist{grid-template-columns:repeat(2,minmax(0,1fr))}#tlist>:only-child{grid-column:1/-1}
  #tsave{grid-template-columns:1fr auto;align-items:end}#topen{width:auto;justify-self:start;padding-inline:20px}
- .tplrow{width:auto;justify-self:stretch}
 }
 @media not all and (min-width:900px) and (hover:hover) and (pointer:fine){.mouse{display:none}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
